@@ -171,7 +171,7 @@ struct CompanionPopoverView: View {
                 Rectangle().fill(DayBootTheme.hairline).frame(height: 1)
             }
         }
-        .frame(width: 400)
+        .frame(minWidth: 390, maxWidth: .infinity, minHeight: 420, maxHeight: .infinity)
         .background(Color.white)
     }
 

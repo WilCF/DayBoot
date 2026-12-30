@@ -16,6 +16,7 @@ final class DailyBootUIState: ObservableObject {
 struct DailyBootView: View {
     @ObservedObject var store: DayBootStore
     @ObservedObject var emergencyTrigger: EmergencyTrigger
+    @ObservedObject var displayController: DisplayController
     var onUnlock: () -> Void
 
     @StateObject private var ui = DailyBootUIState()
@@ -154,6 +155,34 @@ struct DailyBootView: View {
 
             Spacer()
 
+            // Multi-display / Sidecar switcher while full-screen sheet is active
+            if displayController.availableDisplays.count > 1 {
+                Menu {
+                    ForEach(displayController.availableDisplays) { display in
+                        Button {
+                            displayController.select(display.id)
+                        } label: {
+                            if display.id == displayController.selectedDisplayID {
+                                Label(display.name, systemImage: "checkmark")
+                            } else {
+                                Text(display.name)
+                            }
+                        }
+                    }
+                } label: {
+                    Label("Screen", systemImage: "display.2")
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.white.opacity(0.14))
+                        .foregroundStyle(.white)
+                        .clipShape(Capsule())
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Move the planning sheet to another display or Sidecar iPad")
+            }
+
             Button {
                 ui.guidedStepIndex = min(stageOrder.count - 1, ui.guidedStepIndex + 1)
             } label: {
@@ -248,6 +277,34 @@ struct DailyBootView: View {
             }
 
             Spacer()
+
+            // Multi-display / Sidecar switcher while full-screen sheet is active
+            if displayController.availableDisplays.count > 1 {
+                Menu {
+                    ForEach(displayController.availableDisplays) { display in
+                        Button {
+                            displayController.select(display.id)
+                        } label: {
+                            if display.id == displayController.selectedDisplayID {
+                                Label(display.name, systemImage: "checkmark")
+                            } else {
+                                Text(display.name)
+                            }
+                        }
+                    }
+                } label: {
+                    Label("Screen", systemImage: "display.2")
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.white.opacity(0.14))
+                        .foregroundStyle(.white)
+                        .clipShape(Capsule())
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Move the planning sheet to another display or Sidecar iPad")
+            }
 
             Button {
                 store.settings.guidedStepMode.toggle()

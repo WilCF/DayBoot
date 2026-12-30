@@ -26,11 +26,48 @@ final class BlockerPanelWindow: NSWindow {
         }
 
         if !allowDismissal && flags.contains(.command) {
+            // Allow Cut/Copy/Paste/SelectAll inside text inputs; block app-exit/hide chords.
             if ["q", "w", "h", "m"].contains(key) {
                 return true
             }
         }
         return super.performKeyEquivalent(with: event)
+    }
+}
+
+struct DisplayChoice: Identifiable, Equatable {
+    let id: CGDirectDisplayID
+    let name: String
+}
+
+@MainActor
+final class DisplayController: ObservableObject {
+    @Published var availableDisplays: [DisplayChoice] = []
+    @Published var selectedDisplayID: CGDirectDisplayID?
+    var onSelectDisplay: ((CGDirectDisplayID) -> Void)?
+
+    func refresh(current: CGDirectDisplayID?) {
+        let choices: [DisplayChoice] = NSScreen.screens.enumerated().map { idx, screen in
+            let id = Self.displayID(for: screen)
+            let name = screen.localizedName.isEmpty ? "Display \(idx + 1)" : screen.localizedName
+            return DisplayChoice(id: id, name: name)
+        }
+        availableDisplays = choices
+        if let current, choices.contains(where: { $0.id == current }) {
+            selectedDisplayID = current
+        } else {
+            selectedDisplayID = choices.first?.id
+        }
+    }
+
+    func select(_ id: CGDirectDisplayID) {
+        guard id != selectedDisplayID else { return }
+        selectedDisplayID = id
+        onSelectDisplay?(id)
+    }
+
+    static func displayID(for screen: NSScreen) -> CGDirectDisplayID {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
     }
 }
 
@@ -41,11 +78,18 @@ final class BlockerWindowManager {
     private weak var store: DayBootStore?
     private var onUnlocked: (() -> Void)?
     private let emergencySignal = EmergencyTrigger()
+    private let displayController = DisplayController()
+    private var preferredDisplayID: CGDirectDisplayID?
 
     func present(store: DayBootStore, onUnlocked: @escaping () -> Void) {
         self.store = store
         self.onUnlocked = onUnlocked
         store.isBlockerActive = true
+
+        displayController.onSelectDisplay = { [weak self] id in
+            self?.preferredDisplayID = id
+            self?.rebuildWindows()
+        }
 
         applyKioskLock(true)
         rebuildWindows()
@@ -88,7 +132,7 @@ final class BlockerWindowManager {
         guard store?.isBlockerActive == true else { return }
         applyKioskLock(true)
         NSApp.activate(ignoringOtherApps: true)
-        windows.first?.makeKeyAndOrderFront(nil)
+        windows.first(where: { $0.canBecomeKey })?.makeKeyAndOrderFront(nil)
     }
 
     private func applyKioskLock(_ locked: Bool) {
@@ -116,7 +160,19 @@ final class BlockerWindowManager {
 
         guard let store else { return }
         let screens = NSScreen.screens
-        guard let primary = NSScreen.main ?? screens.first else { return }
+        guard !screens.isEmpty else { return }
+
+        let targetScreen: NSScreen = {
+            if let preferredDisplayID,
+               let match = screens.first(where: { DisplayController.displayID(for: $0) == preferredDisplayID }) {
+                return match
+            }
+            return NSScreen.main ?? screens[0]
+        }()
+
+        let targetID = DisplayController.displayID(for: targetScreen)
+        preferredDisplayID = targetID
+        displayController.refresh(current: targetID)
 
         for screen in screens {
             let window = BlockerPanelWindow(
@@ -139,10 +195,11 @@ final class BlockerWindowManager {
                 }
             }
 
-            if screen == primary {
+            if screen == targetScreen {
                 let root = DailyBootView(
                     store: store,
                     emergencyTrigger: emergencySignal,
+                    displayController: displayController,
                     onUnlock: { [weak self] in
                         self?.dismiss()
                     }
@@ -150,7 +207,12 @@ final class BlockerWindowManager {
                 window.contentView = NSHostingView(rootView: root)
                 window.makeKeyAndOrderFront(nil)
             } else {
-                let secondaryView = SecondaryScreenCurtainView()
+                let otherName = targetScreen.localizedName.isEmpty ? "your main display" : targetScreen.localizedName
+                let secondaryView = SecondaryScreenCurtainView(targetDisplayName: otherName) { [weak self] in
+                    let thisID = DisplayController.displayID(for: screen)
+                    self?.preferredDisplayID = thisID
+                    self?.rebuildWindows()
+                }
                 window.contentView = NSHostingView(rootView: secondaryView)
                 window.orderFrontRegardless()
             }
@@ -165,6 +227,9 @@ final class EmergencyTrigger: ObservableObject {
 }
 
 struct SecondaryScreenCurtainView: View {
+    var targetDisplayName: String
+    var onMoveHere: () -> Void
+
     var body: some View {
         ZStack {
             DayBootTheme.canvasBackdrop.ignoresSafeArea()
@@ -173,12 +238,20 @@ struct SecondaryScreenCurtainView: View {
                     .font(.system(size: 40))
                     .foregroundStyle(DayBootTheme.sageBanner)
                     .accessibilityHidden(true)
-                Text("Plan your day on your main display")
+                Text("Plan your day on \(targetDisplayName)")
                     .font(.system(size: 20, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.92))
                 Text("Once your morning sheet is complete, all screens unlock together.")
                     .font(.system(size: 13))
                     .foregroundStyle(.white.opacity(0.68))
+                Button("Move Sheet to This Screen", action: onMoveHere)
+                    .font(.system(size: 12, weight: .semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Color.white.opacity(0.14))
+                    .foregroundStyle(.white)
+                    .clipShape(Capsule())
+                    .buttonStyle(.plain)
             }
         }
     }
