@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="DayBoot">
+  <rect width="128" height="128" rx="28" fill="#0A0A0A"/>
+  <clipPath id="above"><rect x="0" y="0" width="128" height="79"/></clipPath>
+  <circle cx="64" cy="70" r="28" fill="#FFF2CC" clip-path="url(#above)"/>
+  <rect x="0" y="80" width="128" height="10" fill="#B6D7A8"/>
+  <rect x="0" y="90" width="128" height="8" fill="#E06666"/>
+</svg>

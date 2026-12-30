@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/WilCF/DayBoot/schemas/dayboot-state.v1.schema.json",
+  "title": "DayBoot Shared Local State (v1)",
+  "description": "Local-first JSON persistence contract shared between DayBoot macOS (Swift) and DayBoot Web/iOS/Android (PWA) so backups can move cleanly across devices.",
+  "type": "object",
+  "required": ["plans", "sideQuests", "settings"],
+  "additionalProperties": true,
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "Optional in legacy v0 files created before v1; always written as 1 by current builds."
+    },
+    "plans": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/DayPlan" }
+    },
+    "sideQuests": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/SideQuestItem" }
+    },
+    "settings": { "$ref": "#/$defs/AppSettings" }
+  },
+  "$defs": {
+    "PriorityTier": {
+      "type": "string",
+      "enum": ["top_priority", "important", "small_task"]
+    },
+    "TaskBucket": {
+      "type": "string",
+      "enum": ["today", "parked", "waiting"]
+    },
+    "CapacityLevel": {
+      "type": "string",
+      "enum": ["low", "steady", "high"]
+    },
+    "FrictionReason": {
+      "type": "string",
+      "enum": [
+        "none",
+        "Unclear first step",
+        "Too many steps",
+        "Low interest / cold",
+        "Wall of Awful / shame",
+        "Sensory / energy load",
+        "Emotional friction"
+      ]
+    },
+    "BodyNeedsCheck": {
+      "type": "object",
+      "required": ["water", "food", "meds", "movement", "rest"],
+      "properties": {
+        "water": { "type": "boolean" },
+        "food": { "type": "boolean" },
+        "meds": { "type": "boolean" },
+        "movement": { "type": "boolean" },
+        "rest": { "type": "boolean" }
+      }
+    },
+    "EveningShutdown": {
+      "type": "object",
+      "properties": {
+        "whereIStopped": { "type": "string" },
+        "nextFirstStep": { "type": "string" },
+        "oneWin": { "type": "string" },
+        "completedAt": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "DayTask": {
+      "type": "object",
+      "required": ["id", "title", "isPinnedDaily", "isCompleted", "bucket", "estimatedMinutes"],
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string", "minLength": 1 },
+        "isPinnedDaily": { "type": "boolean" },
+        "isCompleted": { "type": "boolean" },
+        "bucket": { "$ref": "#/$defs/TaskBucket" },
+        "priorityTier": { "type": ["string", "null"], "enum": ["top_priority", "important", "small_task", null] },
+        "prioritySlotIndex": { "type": ["integer", "null"], "minimum": 0, "maximum": 4 },
+        "firstPhysicalStep": { "type": "string" },
+        "doneEnough": { "type": "string" },
+        "estimatedMinutes": { "type": "integer", "minimum": 1, "maximum": 720 },
+        "friction": { "type": "string" },
+        "scheduledStartMinutes": { "type": ["integer", "null"], "minimum": 0, "maximum": 1439 }
+      }
+    },
+    "SideQuestItem": {
+      "type": "object",
+      "required": ["id", "text", "createdAt"],
+      "properties": {
+        "id": { "type": "string" },
+        "text": { "type": "string", "minLength": 1 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "promotedToDayKey": { "type": ["string", "null"] }
+      }
+    },
+    "DayPlan": {
+      "type": "object",
+      "required": ["dayKey", "sheetTitle", "createdAt", "breathsCompleted", "ritualDone", "capacity", "tasks", "topPriorityDurationMinutes", "selfCare", "mantra"],
+      "properties": {
+        "dayKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "sheetTitle": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": ["string", "null"], "format": "date-time" },
+        "bypassedEmergency": { "type": "boolean" },
+        "breathsCompleted": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "ritualDone": { "type": "boolean" },
+        "capacity": { "$ref": "#/$defs/CapacityLevel" },
+        "bodyNeeds": { "$ref": "#/$defs/BodyNeedsCheck" },
+        "tasks": { "type": "array", "items": { "$ref": "#/$defs/DayTask" } },
+        "topPriorityStartMinutes": { "type": ["integer", "null"], "minimum": 0, "maximum": 1439 },
+        "topPriorityDurationMinutes": { "type": "integer", "minimum": 5, "maximum": 480 },
+        "calendarExported": { "type": "boolean" },
+        "waitingEventLabel": { "type": "string" },
+        "waitingEventStartMinutes": { "type": ["integer", "null"], "minimum": 0, "maximum": 1439 },
+        "selfCare": { "type": "string" },
+        "mantra": { "type": "string" },
+        "shutdown": { "$ref": "#/$defs/EveningShutdown" }
+      }
+    },
+    "AppSettings": {
+      "type": "object",
+      "required": ["resetHour", "strictBlockerEnabled", "dopamenuItems"],
+      "properties": {
+        "resetHour": { "type": "integer", "minimum": 0, "maximum": 11 },
+        "strictBlockerEnabled": { "type": "boolean" },
+        "lockOnWakeNewDay": { "type": "boolean" },
+        "requireImportantTask": { "type": "boolean" },
+        "requireSecondDumpTask": { "type": "boolean" },
+        "gentleSoundsEnabled": { "type": "boolean" },
+        "bodyCheckIntervalMinutes": { "type": "integer", "minimum": 0, "maximum": 360 },
+        "guidedStepMode": { "type": "boolean" },
+        "pinnedDailyHabits": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "dopamenuItems": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

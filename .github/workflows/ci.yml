@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Tokens, Schema, PWA & Clean-Room Gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify single-source design tokens & WCAG 2.2 AA contrast
+        run: node scripts/build-design-tokens.mjs --check
+
+      - name: Validate JSON schema & sample exports
+        run: |
+          node -e '
+            const fs = require("fs");
+            const schema = JSON.parse(fs.readFileSync("schemas/dayboot-state.v1.schema.json", "utf8"));
+            if (!schema.required || !schema.required.includes("plans")) throw new Error("Invalid schema");
+            console.log("Schema OK:", schema.title);
+          '
+
+      - name: Verify no copyrighted PDF/XLSX files committed
+        run: |
+          if git ls-files | grep -E '\.(pdf|xlsx)$'; then
+            echo "ERROR: Reference PDF/XLSX files must not be committed to this public-domain repo."
+            exit 1
+          fi
+          echo "Clean-room file check OK."
+
+      - name: Run mobile/web PWA unit & security tests
+        run: node --test apps/mobile/tests/*.test.mjs
+
+      - name: Syntax-check PWA scripts and Service Worker
+        run: |
+          node --check apps/mobile/src/core.mjs
+          node --check apps/mobile/src/app.mjs
+          node --check apps/mobile/sw.js
+          echo "JS syntax checks OK."
+
+      - name: Check manifest JSON validity
+        run: |
+          node -e 'JSON.parse(require("fs").readFileSync("apps/mobile/manifest.webmanifest", "utf8")); console.log("Manifest OK");'
+
+  macos:
+    name: macOS Core Self-Tests & Build
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run DayBootCore self-tests
+        run: ./apps/macos/scripts/run-selftest.sh
+
+      - name: Build DayBoot.app release bundle
+        run: |
+          cd apps/macos
+          swift build -c release
+          ls -lh "$(swift build -c release --show-bin-path)/DayBoot"

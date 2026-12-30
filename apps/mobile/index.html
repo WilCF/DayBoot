@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="description" content="DayBoot — a calm, local-first ADHD morning planning gate and daily companion for macOS, iPhone, Android, and web." />
+  <meta name="theme-color" content="#0A0A0A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DayBoot" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self';" />
+  <title>DayBoot — Plan Your Day in 15 Minutes</title>
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./src/styles/tokens.css" />
+  <link rel="stylesheet" href="./src/styles/app.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to planning sheet</a>
+  <div id="app" class="app-shell">
+    <noscript>
+      <main class="noscript-box">
+        <h1>DayBoot</h1>
+        <p>JavaScript is required to run the interactive daily planning sheet and save your plans locally on this device.</p>
+      </main>
+    </noscript>
+  </div>
+  <div id="live-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="./src/app.mjs"></script>
+</body>
+</html>

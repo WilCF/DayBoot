@@ -1,0 +1,21 @@
+{
+  "name": "DayBoot — ADHD Daily Planning Gate",
+  "short_name": "DayBoot",
+  "description": "Local-first daily intention sheet, breath ritual, focus timers, and coaching cards for macOS, iPhone, Android, and desktop web.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0A0A0A",
+  "theme_color": "#0A0A0A",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Start Morning Sheet", "url": "./?view=boot" },
+    { "name": "Side-Quest Parking Lot", "url": "./?tab=park" },
+    { "name": "When You Feel Stuck", "url": "./?tab=stuck" }
+  ]
+}

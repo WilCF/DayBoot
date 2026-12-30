@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Runs DayBootCore self-tests directly via swiftc (zero XCTest / TestingMacros needed,
+# so it works cleanly on Command Line Tools-only Macs as well as full Xcode installs).
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+MODULE_CACHE="${CLANG_MODULE_CACHE_PATH:-/tmp/dayboot-clang-cache}"
+mkdir -p "$MODULE_CACHE"
+
+TEST_SRC="$(mktemp /tmp/dayboot_selftest_XXXXXX.swift)"
+TEST_BIN="$(mktemp /tmp/dayboot_selftest_bin_XXXXXX)"
+trap 'rm -f "$TEST_SRC" "$TEST_BIN"' EXIT
+
+cat > "$TEST_SRC" <<'SWIFT'
+import Foundation
+
+@main
+struct Runner {
+    static func check(_ cond: Bool, _ msg: String) {
+        if !cond {
+            print("FAIL: \(msg)")
+            exit(1)
+        }
+        print("PASS: \(msg)")
+    }
+
+    @MainActor
+    static func main() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/Chicago")!
+        let lateNight = cal.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 2, minute: 30))!
+        check(DayBootDateHelper.dayKey(for: lateNight, resetHour: 4, calendar: cal) == "2026-12-29", "resetHour keeps 2:30 AM on previous day")
+        let morning = cal.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 4, minute: 5))!
+        check(DayBootDateHelper.dayKey(for: morning, resetHour: 4, calendar: cal) == "2026-12-30", "resetHour rolls at 4:00 AM")
+
+        check(TaskClarityChecker.looksLikeProject("Presentation"), "flags 'Presentation'")
+        check(TaskClarityChecker.looksLikeProject("Dissertation"), "flags 'Dissertation'")
+        check(TaskClarityChecker.looksLikeProject("taxes"), "flags 'taxes'")
+        check(!TaskClarityChecker.looksLikeProject("Design slides 1-10"), "allows 'Design slides 1-10'")
+        check(!TaskClarityChecker.looksLikeProject("Edit chapter 3"), "allows 'Edit chapter 3'")
+        check(!TaskClarityChecker.looksLikeProject("meditate"), "allows 'meditate'")
+
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("DayBootSelfTest-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let store = DayBootStore(directory: tmp)
+        check(store.currentPlan.hasMeditate, "meditate auto-injected")
+        let med = store.currentPlan.tasks.first(where: { $0.title == "meditate" })!
+        check(med.isPinnedDaily && med.priorityTier == .smallTask, "meditate pinned to smallTask")
+        store.removeTask(id: med.id)
+        check(store.currentPlan.hasMeditate, "pinned meditate cannot be deleted")
+
+        check(!store.canCompleteBoot, "fresh day cannot unlock prematurely")
+        store.markRitualDone()
+        store.addTask(title: "Draft architecture note")
+        store.addTask(title: "Reply to Alex email")
+        let draft = store.currentPlan.tasks.first(where: { $0.title == "Draft architecture note" })!
+        let reply = store.currentPlan.tasks.first(where: { $0.title == "Reply to Alex email" })!
+        store.assignPriority(taskID: draft.id, tier: .topPriority, slot: 0)
+        store.assignPriority(taskID: reply.id, tier: .important, slot: 0)
+        store.currentPlan.topPriorityStartMinutes = 9 * 60 + 30
+        store.currentPlan.topPriorityDurationMinutes = 45
+        store.currentPlan.selfCare = "10-min walk outside"
+        store.currentPlan.mantra = "Start tiny—contact counts as progress."
+        store.saveShutdown(whereIStopped: "Section 2", nextFirstStep: "Draft section 3 outline", oneWin: "Finished spec")
+        check(store.canCompleteBoot, "ready once all required fields completed")
+
+        let ics = store.generateTopPriorityICS()
+        check(ics?.contains("Draft architecture note") == true, "ICS export includes top priority")
+
+        store.completeDailyBoot()
+        check(store.currentPlan.isLockedComplete && !store.needsDailyBoot, "unlocks after completion")
+
+        // Export -> import round-trip & malformed payload rejection
+        guard let backup = store.exportBackupJSON() else {
+            print("FAIL: exportBackupJSON returned nil")
+            exit(1)
+        }
+        check(String(data: backup, encoding: .utf8)?.contains("\"schemaVersion\" : 1") == true, "export stamps schemaVersion 1")
+
+        let tmpRestore = FileManager.default.temporaryDirectory.appendingPathComponent("DayBootRestore-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmpRestore) }
+        let restored = DayBootStore(directory: tmpRestore)
+        do {
+            try restored.importBackupJSON(Data("{\"broken\":true}".utf8))
+            print("FAIL: malformed backup should throw")
+            exit(1)
+        } catch {
+            check(true, "rejects malformed backup JSON")
+        }
+        do {
+            try restored.importBackupJSON(backup)
+            check(restored.currentPlan.isLockedComplete && restored.currentPlan.shutdown?.nextFirstStep == "Draft section 3 outline", "restores full backup cleanly")
+        } catch {
+            print("FAIL: valid backup threw \(error)")
+            exit(1)
+        }
+
+        // Minimum Viable Day test
+        let tmp2 = FileManager.default.temporaryDirectory.appendingPathComponent("DayBootSelfTest2-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmp2) }
+        let mvd = DayBootStore(directory: tmp2)
+        mvd.currentPlan.capacity = .low
+        mvd.markRitualDone()
+        mvd.addTask(title: "Send one invoice")
+        let inv = mvd.currentPlan.tasks.first(where: { $0.title == "Send one invoice" })!
+        mvd.assignPriority(taskID: inv.id, tier: .topPriority, slot: 0)
+        mvd.currentPlan.topPriorityStartMinutes = 10 * 60
+        mvd.currentPlan.selfCare = "Drink water"
+        mvd.currentPlan.mantra = "Today's energy sets today's scope."
+        check(mvd.canCompleteBoot, "Minimum Viable Day unlocks without forcing important/urgent slot")
+
+        // Custom pinned daily habit
+        mvd.addPinnedHabit("take meds")
+        check(mvd.currentPlan.tasks.contains(where: { $0.title == "take meds" && $0.isPinnedDaily }), "custom pinned daily habit auto-added")
+        mvd.removePinnedHabit("meditate")
+        check(mvd.settings.pinnedDailyHabits.contains(where: { $0.lowercased() == "meditate" }), "meditate cannot be unpinned")
+
+        // Clean-room coaching cards present
+        check(!FieldGuideData.entries.isEmpty && !FieldGuideData.categories.isEmpty, "clean-room coaching cards loaded")
+
+        print("ALL SELF-TESTS PASSED (22/22)")
+    }
+}
+SWIFT
+
+CLANG_MODULE_CACHE_PATH="$MODULE_CACHE" swiftc -parse-as-library -target arm64-apple-macosx14.0 \
+  "$ROOT_DIR"/Sources/DayBootCore/*.swift "$TEST_SRC" -o "$TEST_BIN"
+"$TEST_BIN"
