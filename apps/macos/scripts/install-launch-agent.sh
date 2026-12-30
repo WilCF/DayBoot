@@ -29,6 +29,7 @@ cat > "$PLIST_PATH" <<PLIST
   <key>ProgramArguments</key>
   <array>
     <string>${TARGET_APP}/Contents/MacOS/DayBoot</string>
+    <string>--background</string>
   </array>
   <key>RunAtLoad</key>
   <true/>
@@ -38,6 +39,8 @@ cat > "$PLIST_PATH" <<PLIST
 </plist>
 PLIST
 
+# Stop any older running copies before starting the installed LaunchAgent copy
+pkill -f "DayBoot.app/Contents/MacOS/DayBoot" >/dev/null 2>&1 || true
 launchctl bootout "gui/$(id -u)/com.dayboot.app" >/dev/null 2>&1 || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST_PATH"
 

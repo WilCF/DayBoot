@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
+    private var companionWindow: NSWindow?
     private var rolloverTimer: Timer?
     private var bodyCheckTimer: Timer?
     private var wakeObserver: NSObjectProtocol?
@@ -27,7 +28,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if store.needsDailyBoot {
             presentBlocker()
+        } else if !CommandLine.arguments.contains("--background") {
+            // When launched manually after today's sheet is already completed,
+            // open the companion immediately so the app visibly responds
+            // (important on notched MacBooks or when menu-bar hiding tools are used).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                self?.showCompanion()
+            }
         }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if store.needsDailyBoot || store.isBlockerActive {
+            presentBlocker()
+        } else {
+            showCompanion()
+        }
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -106,7 +123,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func togglePopover() {
-        guard let button = statusItem?.button, let popover else { return }
+        guard let button = statusItem?.button, let popover else {
+            showCompanionWindow()
+            return
+        }
         if popover.isShown {
             popover.performClose(nil)
         } else {
@@ -115,8 +135,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func showCompanion() {
+        if let button = statusItem?.button,
+           let win = button.window,
+           win.frame.minX > 0,
+           win.frame.maxX <= (NSScreen.main?.frame.maxX ?? 2000),
+           let popover {
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        showCompanionWindow()
+    }
+
+    private func showCompanionWindow() {
+        if let companionWindow {
+            companionWindow.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        let win = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 410, height: 540),
+            styleMask: [.titled, .closable, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        win.title = "DayBoot"
+        win.isReleasedWhenClosed = false
+        win.center()
+        win.contentView = NSHostingView(
+            rootView: CompanionPopoverView(
+                store: store,
+                focusTimer: focusTimer,
+                onReopenSheet: { [weak self] in
+                    self?.companionWindow?.orderOut(nil)
+                    self?.presentBlocker()
+                },
+                onQuit: {
+                    NSApp.presentationOptions = []
+                    NSApp.terminate(nil)
+                }
+            )
+        )
+        companionWindow = win
+        win.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     func presentBlocker() {
         popover?.performClose(nil)
+        companionWindow?.orderOut(nil)
         blocker.present(store: store) { [weak self] in
             self?.scheduleBodyNeedsTimer()
             self?.updateStatusBarTitle()

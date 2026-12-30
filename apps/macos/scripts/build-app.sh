@@ -70,3 +70,6 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
 PLIST
 
 echo "Built: $APP_BUNDLE"
+if command -v codesign >/dev/null 2>&1; then
+  codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
+fi
