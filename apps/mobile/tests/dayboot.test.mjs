@@ -10,7 +10,12 @@ import {
   canCompleteBoot,
   validateImportedState,
   generateTopPriorityICS,
-  escapeHtml
+  escapeHtml,
+  isSafeUri,
+  applyInboxEvent,
+  parseAgentBrief,
+  renderTodayMarkdown,
+  renderTodayJSON
 } from "../src/core.mjs";
 
 test("dayKey honors resetHour (4 AM keeps late nights on previous day)", () => {
@@ -119,4 +124,47 @@ test("validateImportedState accepts valid export and rejects malformed payloads"
 test("escapeHtml neutralizes XSS characters and coaching cards are loaded", () => {
   assert.equal(escapeHtml('<script>alert("x")</script>'), "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
   assert.ok(COACHING_CARDS.length >= 10);
+});
+
+test("inbox event engine deduplicates, rejects unsafe URIs, and never bypasses PRIORITIZE", () => {
+  const state = createInitialState(new Date(2026, 11, 30, 9, 0, 0));
+  const plan = Object.values(state.plans)[0];
+  assert.equal(isSafeUri("javascript:alert(1)"), false);
+  assert.equal(isSafeUri("https://mail.google.com/mail/u/0/#inbox/1"), true);
+
+  const bad = applyInboxEvent(state, plan, {
+    schemaVersion: 1, eventId: "e-bad", op: "propose_task", title: "X",
+    origin: { provider: "web", uri: "javascript:alert(1)" }
+  });
+  assert.equal(bad.applied, false);
+
+  const good = applyInboxEvent(state, plan, {
+    schemaVersion: 1, eventId: "e-1", op: "propose_task", title: "Reply to Alex",
+    origin: { provider: "gmail", externalId: "thr-1", uri: "https://mail.google.com/mail/u/0/#inbox/1" }
+  });
+  assert.equal(good.applied, true);
+  assert.equal(plan.inboxSuggestions.length, 1);
+  assert.equal(plan.tasks.some((t) => t.title === "Reply to Alex"), false);
+
+  const dup = applyInboxEvent(state, plan, {
+    schemaVersion: 1, eventId: "e-2", op: "propose_task", title: "Reply to Alex duplicate",
+    origin: { provider: "gmail", externalId: "thr-1" }
+  });
+  assert.equal(dup.applied, false);
+  assert.equal(dup.reason, "duplicate");
+});
+
+test("parseAgentBrief handles markdown checkboxes and TODAY.md respects privacy split", () => {
+  const state = createInitialState(new Date(2026, 11, 30, 9, 0, 0));
+  const plan = Object.values(state.plans)[0];
+  plan.mantra = "Secret personal mantra";
+  const count = parseAgentBrief("- [ ] Ship docs\n- [ ] Call dentist", state, plan);
+  assert.equal(count, 2);
+
+  assert.equal(renderTodayMarkdown(state, plan).includes("Secret personal mantra"), false);
+  assert.equal(renderTodayJSON(state, plan).mantra, null);
+
+  state.settings.exportPrivateReflections = true;
+  assert.equal(renderTodayMarkdown(state, plan).includes("Secret personal mantra"), true);
+  assert.equal(renderTodayJSON(state, plan).mantra, "Secret personal mantra");
 });

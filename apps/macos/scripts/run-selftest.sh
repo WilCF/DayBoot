@@ -120,7 +120,37 @@ struct Runner {
         // Clean-room coaching cards present
         check(!FieldGuideData.entries.isEmpty && !FieldGuideData.categories.isEmpty, "clean-room coaching cards loaded")
 
-        print("ALL SELF-TESTS PASSED (22/22)")
+        // Phase 1+2: URI validator, agent outbox privacy split, append-only inbox ingest, brief parser
+        check(DayBootURIValidator.isSafe("https://mail.google.com/mail/u/0/#inbox/1"), "allows https URI")
+        check(DayBootURIValidator.isSafe("vscode://file/project"), "allows vscode URI")
+        check(!DayBootURIValidator.isSafe("javascript:alert(1)"), "blocks javascript URI")
+        check(!DayBootURIValidator.isSafe("file:///etc/passwd"), "blocks file URI")
+
+        let mdPrivateOff = store.renderTodayMarkdown()
+        check(!mdPrivateOff.contains("Start tiny—contact counts as progress."), "TODAY.md omits mantra when exportPrivateReflections is false")
+        store.settings.exportPrivateReflections = true
+        let mdPrivateOn = store.renderTodayMarkdown()
+        check(mdPrivateOn.contains("Start tiny—contact counts as progress."), "TODAY.md includes mantra when exportPrivateReflections is true")
+
+        let inboxDir = store.inboxDirectoryURL
+        try! FileManager.default.createDirectory(at: inboxDir, withIntermediateDirectories: true)
+        let validEvt = """
+        {"schemaVersion":1,"eventId":"evt-mac-1","op":"propose_task","createdAt":"2027-01-01T12:00:00Z","title":"Reply to Sam on roadmap","firstPhysicalStep":"Open Gmail thread","estimatedMinutes":15,"origin":{"provider":"gmail","kind":"email","externalId":"thr-99","uri":"https://mail.google.com/mail/u/0/#inbox/99"}}
+        """
+        try! Data(validEvt.utf8).write(to: inboxDir.appendingPathComponent("001-valid.json"))
+        let badEvt = """
+        {"schemaVersion":1,"eventId":"evt-bad-1","op":"propose_task","createdAt":"2027-01-01T12:00:00Z","title":"Bad URI","origin":{"provider":"x","uri":"javascript:alert(1)"}}
+        """
+        try! Data(badEvt.utf8).write(to: inboxDir.appendingPathComponent("002-bad.json"))
+        let report = store.ingestInbox()
+        check(report.processed == 1 && report.rejected == 1, "inbox accepts valid event and rejects unsafe URI")
+        check(store.currentPlan.inboxSuggestions.contains(where: { $0.title == "Reply to Sam on roadmap" }), "proposal lands in suggested tray, not priority slots")
+        check(store.currentPlan.tasks.contains(where: { $0.title == "Reply to Sam on roadmap" }) == false, "proposal does not bypass DUMP/PRIORITIZE")
+
+        let briefAdded = store.ingestAgentBrief("- [ ] Triage 3 GitHub issues\n- [ ] Water plants")
+        check(briefAdded == 2, "ingestAgentBrief parses markdown checkboxes")
+
+        print("ALL SELF-TESTS PASSED (31/31)")
     }
 }
 SWIFT

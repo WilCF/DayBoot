@@ -23,7 +23,12 @@ import {
   canCompleteBoot,
   validateImportedState,
   generateTopPriorityICS,
-  estimateStorageBytes
+  estimateStorageBytes,
+  isSafeUri,
+  applyInboxEvent,
+  parseAgentBrief,
+  renderTodayMarkdown,
+  renderTodayJSON
 } from "./core.mjs";
 
 const STORAGE_KEY = "dayboot.state.v1";
@@ -120,7 +125,40 @@ let breathPhase = "Ready";
 let breathRunning = false;
 let breathTimer = null;
 let expandedEditId = null;
+let showSuggestedTray = false;
+let showPasteBrief = false;
 let statusMessage = "";
+
+// Handle Android Share Target & iOS Shortcuts URL handoff (?share_title=... or ?dump=...)
+function ingestShareParams() {
+  const sTitle = params.get("share_title") || params.get("dump") || params.get("title") || "";
+  const sText = params.get("share_text") || "";
+  const sUrl = params.get("share_url") || params.get("url") || "";
+  const combined = (sTitle || sText).trim();
+  if (!combined && !sUrl) return;
+  const title = combined || sUrl;
+  const evt = {
+    schemaVersion: 1,
+    eventId: `share-${makeId()}`,
+    op: "propose_task",
+    createdAt: new Date().toISOString(),
+    title: title.slice(0, 240),
+    origin: {
+      provider: params.get("provider") || "share",
+      kind: "manual",
+      uri: sUrl && isSafeUri(sUrl) ? sUrl : undefined
+    }
+  };
+  const res = applyInboxEvent(state, currentPlan(), evt);
+  if (res.applied) {
+    saveState();
+    showSuggestedTray = true;
+    statusMessage = `Added "${title.slice(0, 40)}" to Suggested tray.`;
+    viewMode = "boot";
+  }
+  history.replaceState(null, "", location.pathname);
+}
+ingestShareParams();
 
 // Focus Timer + optional Screen Wake Lock
 let focusInterval = null;
@@ -553,7 +591,8 @@ function addTaskToToday(title, template = null) {
     doneEnough: template?.doneEnough || "",
     estimatedMinutes: template?.estimatedMinutes || 30,
     friction: template?.friction || "none",
-    scheduledStartMinutes: null
+    scheduledStartMinutes: null,
+    origin: template?.origin || null
   });
   saveState();
 }
@@ -576,10 +615,87 @@ function renderDumpStage(plan) {
     }
   };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } });
+  const suggestions = plan.inboxSuggestions || [];
+  const briefArea = el("textarea", {
+    id: "agent-brief-textarea",
+    rows: 3,
+    placeholder: "Paste Markdown `- [ ]` bullets or `dayboot-inbox.v1` JSON from any AI agent…"
+  });
 
   return stageShell("dump", "DUMP", complete, [
     el("h3", { id: "heading-dump", class: "stage-title", text: "List all the tasks you have to do today" }),
     el("p", { class: "stage-sub", text: "Pinned daily habits (including 'meditate') appear automatically." }),
+    suggestions.length > 0 ? el("div", { class: "coach-card", style: "margin-bottom:10px" }, [
+      el("button", {
+        type: "button",
+        class: "btn btn-soft btn-compact",
+        text: `${showSuggestedTray ? "▾" : "▸"} Suggested from your tools (${suggestions.length})`,
+        onclick: () => { showSuggestedTray = !showSuggestedTray; render(); }
+      }),
+      showSuggestedTray ? el("div", { class: "task-list", style: "margin-top:8px" }, suggestions.slice(0, 8).map((s) =>
+        el("div", { class: "task-row" }, [
+          el("div", { class: "task-title" }, [
+            el("div", { text: s.title, style: "font-weight:700" }),
+            s.firstPhysicalStep ? el("div", { class: "meta-note", text: s.firstPhysicalStep }) : null
+          ]),
+          s.origin?.provider ? el("span", { class: "badge badge-sage", text: s.origin.provider }) : null,
+          s.origin?.uri && isSafeUri(s.origin.uri) ? el("a", {
+            href: s.origin.uri,
+            target: "_blank",
+            rel: "noopener noreferrer",
+            class: "btn btn-soft btn-compact",
+            text: "↗"
+          }) : null,
+          el("button", {
+            type: "button",
+            class: "btn btn-dark btn-compact",
+            text: "Add",
+            onclick: () => {
+              plan.inboxSuggestions = plan.inboxSuggestions.filter((x) => x.id !== s.id);
+              addTaskToToday(s.title, s);
+              render();
+            }
+          }),
+          el("button", {
+            type: "button",
+            class: "btn btn-soft btn-compact",
+            text: "✕",
+            "aria-label": `Dismiss ${s.title}`,
+            onclick: () => {
+              plan.inboxSuggestions = plan.inboxSuggestions.filter((x) => x.id !== s.id);
+              saveState();
+              render();
+            }
+          })
+        ])
+      )) : null
+    ]) : null,
+    el("div", { style: "margin-bottom:8px" }, [
+      el("button", {
+        type: "button",
+        class: "btn btn-soft btn-compact",
+        text: showPasteBrief ? "Hide Agent Brief" : "Paste Agent Brief",
+        onclick: () => { showPasteBrief = !showPasteBrief; render(); }
+      }),
+      showPasteBrief ? el("div", { style: "margin-top:8px;display:flex;flex-direction:column;gap:6px" }, [
+        briefArea,
+        el("button", {
+          type: "button",
+          class: "btn btn-dark btn-compact",
+          text: "Queue Suggestions",
+          onclick: () => {
+            const added = parseAgentBrief(briefArea.value, state, plan);
+            if (added > 0) {
+              saveState();
+              showSuggestedTray = true;
+              showPasteBrief = false;
+              announce(`Added ${added} suggestions`);
+            }
+            render();
+          }
+        })
+      ]) : null
+    ]),
     el("div", { class: "input-row" }, [
       el("label", { class: "sr-only", for: "dump-task-input", text: "New task" }),
       input,
@@ -589,6 +705,15 @@ function renderDumpStage(plan) {
       el("div", { class: `task-row ${t.isPinnedDaily ? "pinned" : ""}` }, [
         el("span", { class: "task-title", text: t.title }),
         t.isPinnedDaily ? el("span", { class: "badge badge-sage", text: "DAILY" }) : null,
+        t.origin?.provider ? el("span", { class: "badge badge-sage", text: t.origin.provider }) : null,
+        t.origin?.uri && isSafeUri(t.origin.uri) ? el("a", {
+          href: t.origin.uri,
+          target: "_blank",
+          rel: "noopener noreferrer",
+          class: "btn btn-soft btn-compact",
+          "aria-label": `Open source link for ${t.title}`,
+          text: "↗"
+        }) : null,
         t.priorityTier ? el("span", { class: `badge ${t.priorityTier === "top_priority" ? "badge-top" : t.priorityTier === "important" ? "badge-warn" : "badge-sage"}`, text: t.priorityTier.replace("_", " ") }) : null,
         !t.isPinnedDaily ? el("button", {
           type: "button",
@@ -958,7 +1083,14 @@ function renderTodayTab() {
           class: "btn btn-dark",
           text: `Start ${plan.topPriorityDurationMinutes || 45}m Block`,
           onclick: () => startFocusTimer(top.title, plan.topPriorityDurationMinutes || 45)
-        })
+        }),
+        top.origin?.uri && isSafeUri(top.origin.uri) ? el("a", {
+          href: top.origin.uri,
+          target: "_blank",
+          rel: "noopener noreferrer",
+          class: "btn btn-soft",
+          text: "Open Source ↗"
+        }) : null
       ])
     ]));
   }
@@ -1277,9 +1409,38 @@ function renderSettingsTab() {
       el("button", {
         type: "button",
         class: "btn btn-soft",
+        text: "Download TODAY.md",
+        onclick: () => {
+          downloadFile("TODAY.md", renderTodayMarkdown(state, currentPlan()), "text/markdown;charset=utf-8");
+          statusMessage = "Downloaded TODAY.md agent brief.";
+          render();
+        }
+      }),
+      el("button", {
+        type: "button",
+        class: "btn btn-soft",
+        text: "Download today.json",
+        onclick: () => {
+          downloadFile("today.json", JSON.stringify(renderTodayJSON(state, currentPlan()), null, 2), "application/json");
+          statusMessage = "Downloaded simplified today.json.";
+          render();
+        }
+      }),
+      el("button", {
+        type: "button",
+        class: "btn btn-soft",
         text: "Phone Setup Guide",
         onclick: () => { activeTab = "setup"; render(); }
       })
+    ]),
+    el("label", { style: "display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px" }, [
+      el("input", {
+        type: "checkbox",
+        checked: Boolean(state.settings.exportPrivateReflections),
+        style: "width:20px;height:20px;min-height:20px",
+        onchange: (e) => { state.settings.exportPrivateReflections = e.target.checked; saveState(); render(); }
+      }),
+      el("span", { text: "Include private reflections (mantra, self care, win) in TODAY.md / today.json" })
     ]),
     statusMessage ? el("p", { class: "meta-note", style: "margin-top:8px", text: statusMessage }) : null
   ]);

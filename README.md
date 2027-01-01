@@ -91,12 +91,30 @@ DayBoot/
 ├── apps/
 │   ├── macos/          # Native SwiftUI/AppKit kiosk blocker + menu bar companion
 │   └── mobile/         # Zero-dependency offline-first PWA (iPhone, Android, Web)
+├── packages/
+│   └── dayboot-mcp/    # Zero-dependency local stdio MCP server + CLI bridge
+├── skills/
+│   └── dayboot-sync/   # Portable SKILL.md for Claude Code/Duet, HyperAgent, Antigravity, etc.
 ├── design/             # Single-source tokens (JSON, CSS, SCSS) + WCAG AA matrix
-├── schemas/            # Shared dayboot-state.v1.schema.json backup contract
+├── schemas/            # Shared state v1 + append-only inbox v1 JSON schemas
 ├── scripts/            # Deterministic token & cross-platform icon generators
-├── docs/               # Spec, System Design, ADRs, Pre-mortem, Reviews, Mobile Guide
+├── docs/               # Spec, System Design, ADRs, Agent Guide, Mobile Guide, Reviews
 └── .github/workflows/  # CI verification + GitHub Pages deployment
 ```
+
+---
+
+## Universal AI Agent Integration (`dayboot-mcp` + `TODAY.md` + `inbox/`)
+
+DayBoot stays **zero-OAuth and local-first** while working with **any AI agent** (Claude Code, Claude Duet, HyperAgent, Antigravity, Cursor, Codex, etc.):
+
+- **Single-writer outbox:** Every save atomically writes `export/today.json` and `export/TODAY.md` (optionally mirrored to iCloud Drive, Syncthing, Dropbox, or Obsidian). Private reflections (`mantra`, `selfCare`, `bodyNeeds`, shutdown win) stay local unless you opt in.
+- **Append-only inbox:** Agents drop validated `dayboot-inbox.v1` events (`propose_task`, `park_side_quest`, `complete_task`, `save_shutdown_note`) into `inbox/`. Proposed items wait in a calm **"Suggested from your tools"** tray inside `DUMP` — they never hijack your 1/3/5 slots.
+- **Zero-dependency MCP server & CLI:** `packages/dayboot-mcp/` exposes `dayboot://today`, `dayboot://today-md`, `get_today_plan`, `propose_dump_candidates`, `park_side_quest`, `complete_task`, and `save_shutdown_note`.
+- **Portable skill:** Drop [`skills/dayboot-sync/SKILL.md`](skills/dayboot-sync/SKILL.md) into your agent so it uses your already-connected Gmail, Google Tasks, Calendar, GitHub, or project context to feed DayBoot.
+- **No-MCP & mobile fallback:** Use **Paste Agent Brief** inside `DUMP` (accepts Markdown `- [ ]` bullets or JSON) or the Android **Share Target** / iOS Shortcuts URL (`?share_title=...&share_url=...`).
+
+See **[docs/AGENT_INTEGRATION.md](docs/AGENT_INTEGRATION.md)** for copy-paste MCP configs and run `node packages/dayboot-mcp/src/cli.mjs doctor` to inspect your setup.
 
 ---
 
@@ -108,6 +126,9 @@ node scripts/build-design-tokens.mjs --check
 
 # Mobile / Web PWA unit & security tests
 node --test apps/mobile/tests/*.test.mjs
+
+# Universal MCP server & CLI integration tests
+node --test packages/dayboot-mcp/tests/*.test.mjs
 
 # macOS Swift core self-tests & release build
 ./apps/macos/scripts/run-selftest.sh
@@ -131,6 +152,7 @@ node --test apps/mobile/tests/*.test.mjs
 - [System Design](docs/architecture/SYSTEM_DESIGN.md)
 - [ADRs](docs/adr/) — [0001 Dual-Surface Architecture](docs/adr/0001-dual-surface-macos-plus-pwa.md) · [0002 Clean-Room Unlicense Content](docs/adr/0002-clean-room-public-domain-content.md) · [0003 Shared Local-First Schema](docs/adr/0003-local-first-shared-state-schema.md) · [0004 Zero-Dependency Mobile PWA](docs/adr/0004-zero-dependency-mobile-pwa.md)
 - [Design System & Contrast Matrix](docs/DESIGN_SYSTEM.md)
+- [AI Agent Integration Guide (MCP / CLI / Skill)](docs/AGENT_INTEGRATION.md)
 - [Mobile Setup Guide (iOS & Android)](docs/MOBILE_SETUP.md)
 - [Pre-mortem](docs/PRE_MORTEM.md) · [Design, A11y, Security & Verification Reviews](docs/REVIEWS.md) · [CI Pipeline Record](docs/CI_PIPELINE.md)
 - [Attributions & License Boundaries](docs/ATTRIBUTIONS.md)

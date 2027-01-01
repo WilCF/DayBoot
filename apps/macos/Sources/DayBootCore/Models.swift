@@ -1,5 +1,104 @@
 import Foundation
 
+public enum DayBootURIValidator {
+    private static let allowedSchemes: Set<String> = [
+        "https", "http", "mailto", "vscode", "obsidian", "shortcuts", "dayboot"
+    ]
+
+    public static func isSafe(_ raw: String?) -> Bool {
+        guard let raw, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return true
+        }
+        guard raw.count <= 2048,
+              let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let scheme = url.scheme?.lowercased() else {
+            return false
+        }
+        return allowedSchemes.contains(scheme)
+    }
+
+    public static func validatedURL(_ raw: String?) -> URL? {
+        guard let raw, isSafe(raw) else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let url = URL(string: trimmed), url.scheme != nil else { return nil }
+        return url
+    }
+}
+
+public struct TaskOrigin: Codable, Equatable, Sendable {
+    public var kind: String?
+    public var provider: String
+    public var externalId: String?
+    public var uri: String?
+    public var contextHint: String?
+    public var syncedAt: Date?
+
+    public init(
+        kind: String? = nil,
+        provider: String,
+        externalId: String? = nil,
+        uri: String? = nil,
+        contextHint: String? = nil,
+        syncedAt: Date? = Date()
+    ) {
+        self.kind = kind
+        self.provider = provider
+        self.externalId = externalId
+        self.uri = uri
+        self.contextHint = contextHint
+        self.syncedAt = syncedAt
+    }
+
+    public var safeURL: URL? {
+        DayBootURIValidator.validatedURL(uri)
+    }
+}
+
+public struct InboxSuggestion: Codable, Identifiable, Equatable, Sendable {
+    public var id: String
+    public var title: String
+    public var firstPhysicalStep: String
+    public var doneEnough: String
+    public var estimatedMinutes: Int
+    public var createdAt: Date
+    public var origin: TaskOrigin?
+
+    public init(
+        id: String = UUID().uuidString,
+        title: String,
+        firstPhysicalStep: String = "",
+        doneEnough: String = "",
+        estimatedMinutes: Int = 30,
+        createdAt: Date = Date(),
+        origin: TaskOrigin? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.firstPhysicalStep = firstPhysicalStep
+        self.doneEnough = doneEnough
+        self.estimatedMinutes = estimatedMinutes
+        self.createdAt = createdAt
+        self.origin = origin
+    }
+}
+
+public struct InboxEvent: Codable, Equatable, Sendable {
+    public var schemaVersion: Int
+    public var eventId: String
+    public var op: String
+    public var createdAt: String
+    public var title: String?
+    public var taskId: String?
+    public var firstPhysicalStep: String?
+    public var doneEnough: String?
+    public var estimatedMinutes: Int?
+    public var note: String?
+    public var whereIStopped: String?
+    public var nextFirstStep: String?
+    public var oneWin: String?
+    public var origin: TaskOrigin?
+}
+
 public enum PriorityTier: String, Codable, CaseIterable, Identifiable, Sendable {
     case topPriority = "top_priority"
     case important = "important"
@@ -159,6 +258,7 @@ public struct DayTask: Codable, Identifiable, Equatable, Sendable {
     public var estimatedMinutes: Int
     public var friction: FrictionReason
     public var scheduledStartMinutes: Int?
+    public var origin: TaskOrigin?
 
     public init(
         id: UUID = UUID(),
@@ -172,7 +272,8 @@ public struct DayTask: Codable, Identifiable, Equatable, Sendable {
         doneEnough: String = "",
         estimatedMinutes: Int = 30,
         friction: FrictionReason = .none,
-        scheduledStartMinutes: Int? = nil
+        scheduledStartMinutes: Int? = nil,
+        origin: TaskOrigin? = nil
     ) {
         self.id = id
         self.title = title
@@ -186,6 +287,7 @@ public struct DayTask: Codable, Identifiable, Equatable, Sendable {
         self.estimatedMinutes = estimatedMinutes
         self.friction = friction
         self.scheduledStartMinutes = scheduledStartMinutes
+        self.origin = origin
     }
 }
 
@@ -194,12 +296,14 @@ public struct SideQuestItem: Codable, Identifiable, Equatable, Sendable {
     public var text: String
     public var createdAt: Date
     public var promotedToDayKey: String?
+    public var origin: TaskOrigin?
 
-    public init(id: UUID = UUID(), text: String, createdAt: Date = Date(), promotedToDayKey: String? = nil) {
+    public init(id: UUID = UUID(), text: String, createdAt: Date = Date(), promotedToDayKey: String? = nil, origin: TaskOrigin? = nil) {
         self.id = id
         self.text = text
         self.createdAt = createdAt
         self.promotedToDayKey = promotedToDayKey
+        self.origin = origin
     }
 }
 
@@ -228,6 +332,17 @@ public struct DayPlan: Codable, Identifiable, Equatable, Sendable {
     public var mantra: String
     public var shutdown: EveningShutdown?
 
+    public var inboxSuggestions: [InboxSuggestion]
+    public var processedEventIds: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case dayKey, sheetTitle, createdAt, completedAt, bypassedEmergency
+        case breathsCompleted, ritualDone, capacity, bodyNeeds, tasks
+        case topPriorityStartMinutes, topPriorityDurationMinutes, calendarExported
+        case waitingEventLabel, waitingEventStartMinutes, selfCare, mantra, shutdown
+        case inboxSuggestions, processedEventIds
+    }
+
     public init(
         dayKey: String,
         sheetTitle: String,
@@ -246,7 +361,9 @@ public struct DayPlan: Codable, Identifiable, Equatable, Sendable {
         waitingEventStartMinutes: Int? = nil,
         selfCare: String = "",
         mantra: String = "",
-        shutdown: EveningShutdown? = nil
+        shutdown: EveningShutdown? = nil,
+        inboxSuggestions: [InboxSuggestion] = [],
+        processedEventIds: [String] = []
     ) {
         self.dayKey = dayKey
         self.sheetTitle = sheetTitle
@@ -277,6 +394,32 @@ public struct DayPlan: Codable, Identifiable, Equatable, Sendable {
         self.selfCare = selfCare
         self.mantra = mantra
         self.shutdown = shutdown
+        self.inboxSuggestions = inboxSuggestions
+        self.processedEventIds = processedEventIds
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        dayKey = try c.decode(String.self, forKey: .dayKey)
+        sheetTitle = try c.decode(String.self, forKey: .sheetTitle)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        completedAt = try c.decodeIfPresent(Date.self, forKey: .completedAt)
+        bypassedEmergency = try c.decodeIfPresent(Bool.self, forKey: .bypassedEmergency) ?? false
+        breathsCompleted = try c.decodeIfPresent(Int.self, forKey: .breathsCompleted) ?? 0
+        ritualDone = try c.decodeIfPresent(Bool.self, forKey: .ritualDone) ?? false
+        capacity = try c.decodeIfPresent(CapacityLevel.self, forKey: .capacity) ?? .steady
+        bodyNeeds = try c.decodeIfPresent(BodyNeedsCheck.self, forKey: .bodyNeeds) ?? BodyNeedsCheck()
+        tasks = try c.decode([DayTask].self, forKey: .tasks)
+        topPriorityStartMinutes = try c.decodeIfPresent(Int.self, forKey: .topPriorityStartMinutes)
+        topPriorityDurationMinutes = try c.decodeIfPresent(Int.self, forKey: .topPriorityDurationMinutes) ?? 45
+        calendarExported = try c.decodeIfPresent(Bool.self, forKey: .calendarExported) ?? false
+        waitingEventLabel = try c.decodeIfPresent(String.self, forKey: .waitingEventLabel) ?? ""
+        waitingEventStartMinutes = try c.decodeIfPresent(Int.self, forKey: .waitingEventStartMinutes)
+        selfCare = try c.decodeIfPresent(String.self, forKey: .selfCare) ?? ""
+        mantra = try c.decodeIfPresent(String.self, forKey: .mantra) ?? ""
+        shutdown = try c.decodeIfPresent(EveningShutdown.self, forKey: .shutdown)
+        inboxSuggestions = try c.decodeIfPresent([InboxSuggestion].self, forKey: .inboxSuggestions) ?? []
+        processedEventIds = try c.decodeIfPresent([String].self, forKey: .processedEventIds) ?? []
     }
 
     public var isLockedComplete: Bool {
@@ -343,6 +486,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var gentleSoundsEnabled: Bool = true
     public var bodyCheckIntervalMinutes: Int = 90
     public var guidedStepMode: Bool = false
+    public var syncFolderPath: String? = nil
+    public var exportPrivateReflections: Bool = false
     public var pinnedDailyHabits: [String] = ["meditate"]
     public var dopamenuItems: [String] = [
         "10-min walk outside",
@@ -368,6 +513,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         gentleSoundsEnabled = try c.decodeIfPresent(Bool.self, forKey: .gentleSoundsEnabled) ?? defaults.gentleSoundsEnabled
         bodyCheckIntervalMinutes = try c.decodeIfPresent(Int.self, forKey: .bodyCheckIntervalMinutes) ?? defaults.bodyCheckIntervalMinutes
         guidedStepMode = try c.decodeIfPresent(Bool.self, forKey: .guidedStepMode) ?? defaults.guidedStepMode
+        syncFolderPath = try c.decodeIfPresent(String.self, forKey: .syncFolderPath)
+        exportPrivateReflections = try c.decodeIfPresent(Bool.self, forKey: .exportPrivateReflections) ?? false
         let habits = try c.decodeIfPresent([String].self, forKey: .pinnedDailyHabits) ?? defaults.pinnedDailyHabits
         pinnedDailyHabits = habits.isEmpty ? ["meditate"] : habits
         let menu = try c.decodeIfPresent([String].self, forKey: .dopamenuItems) ?? defaults.dopamenuItems

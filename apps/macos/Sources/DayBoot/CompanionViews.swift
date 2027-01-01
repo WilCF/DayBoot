@@ -266,6 +266,21 @@ struct CompanionPopoverView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                         }
                         .buttonStyle(.plain)
+
+                        if let url = top.origin?.safeURL {
+                            Button {
+                                NSWorkspace.shared.open(url)
+                            } label: {
+                                Label("Open", systemImage: "arrow.up.right.square")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(DayBootTheme.accentInk(for: .topPriority))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 5)
+                                    .background(Color.white.opacity(0.75))
+                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                 }
                 .padding(11)
@@ -669,6 +684,58 @@ struct CompanionPopoverView: View {
 
             Divider()
 
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Agent & Folder Sync (MCP / TODAY.md / inbox/)")
+                    .font(.system(size: 11.5, weight: .bold))
+                Text("DayBoot writes today.json & TODAY.md on every save and ingests events dropped into inbox/.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(DayBootTheme.inkSecondary)
+
+                if let folder = store.settings.syncFolderPath, !folder.isEmpty {
+                    HStack {
+                        Text("Mirror: \(folder)")
+                            .font(.system(size: 10, design: .monospaced))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer()
+                        Button("Clear") {
+                            store.settings.syncFolderPath = nil
+                            store.save()
+                        }
+                        .font(.system(size: 10))
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    Button("Choose Mirror Folder…") { chooseSyncFolder() }
+                        .font(.system(size: 11, weight: .semibold))
+                    Button("Sync Inbox Now") {
+                        let r = store.ingestInbox()
+                        ui.statusBanner = "Synced \(r.processed) event(s)" + (r.rejected > 0 ? ", rejected \(r.rejected)" : "")
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                }
+
+                HStack(spacing: 8) {
+                    Button("Copy TODAY.md Path") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(store.todayMarkdownURL.path, forType: .string)
+                        ui.statusBanner = "Copied TODAY.md path."
+                    }
+                    .font(.system(size: 10.5))
+                    Button("Open Data Folder") {
+                        NSWorkspace.shared.open(store.baseDirectory)
+                    }
+                    .font(.system(size: 10.5))
+                }
+
+                Toggle("Include private reflections in TODAY.md / today.json", isOn: $store.settings.exportPrivateReflections)
+                    .font(.system(size: 11))
+                    .onChange(of: store.settings.exportPrivateReflections) { _, _ in store.save() }
+            }
+
+            Divider()
+
             HStack(spacing: 8) {
                 Button("Export Backup JSON") { exportBackup() }
                     .font(.system(size: 11, weight: .semibold))
@@ -680,6 +747,20 @@ struct CompanionPopoverView: View {
                     .font(.system(size: 10))
                     .foregroundStyle(DayBootTheme.inkSecondary)
             }
+        }
+    }
+
+    private func chooseSyncFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Select Mirror Folder"
+        if panel.runModal() == .OK, let url = panel.url {
+            store.settings.syncFolderPath = url.path
+            store.save()
+            ui.statusBanner = "Mirroring today.json, TODAY.md & inbox/ to \(url.lastPathComponent)."
         }
     }
 

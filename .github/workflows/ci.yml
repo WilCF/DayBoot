@@ -23,13 +23,15 @@ jobs:
       - name: Verify single-source design tokens & WCAG 2.2 AA contrast
         run: node scripts/build-design-tokens.mjs --check
 
-      - name: Validate JSON schema & sample exports
+      - name: Validate JSON schemas
         run: |
           node -e '
             const fs = require("fs");
-            const schema = JSON.parse(fs.readFileSync("schemas/dayboot-state.v1.schema.json", "utf8"));
-            if (!schema.required || !schema.required.includes("plans")) throw new Error("Invalid schema");
-            console.log("Schema OK:", schema.title);
+            for (const f of ["schemas/dayboot-state.v1.schema.json", "schemas/dayboot-inbox.v1.schema.json"]) {
+              const schema = JSON.parse(fs.readFileSync(f, "utf8"));
+              if (!schema.required || schema.required.length === 0) throw new Error("Invalid schema: " + f);
+              console.log("Schema OK:", f, "-", schema.title);
+            }
           '
 
       - name: Verify no copyrighted PDF/XLSX files committed
@@ -43,11 +45,17 @@ jobs:
       - name: Run mobile/web PWA unit & security tests
         run: node --test apps/mobile/tests/*.test.mjs
 
-      - name: Syntax-check PWA scripts and Service Worker
+      - name: Run dayboot-mcp & CLI integration tests
+        run: node --test packages/dayboot-mcp/tests/*.test.mjs
+
+      - name: Syntax-check PWA & MCP scripts
         run: |
           node --check apps/mobile/src/core.mjs
           node --check apps/mobile/src/app.mjs
           node --check apps/mobile/sw.js
+          node --check packages/dayboot-mcp/src/bridge.mjs
+          node --check packages/dayboot-mcp/src/server.mjs
+          node --check packages/dayboot-mcp/src/cli.mjs
           echo "JS syntax checks OK."
 
       - name: Check manifest JSON validity

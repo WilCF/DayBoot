@@ -240,6 +240,7 @@ export function defaultSettings() {
     gentleSoundsEnabled: true,
     bodyCheckIntervalMinutes: 90,
     guidedStepMode: false,
+    exportPrivateReflections: false,
     pinnedDailyHabits: ["meditate"],
     dopamenuItems: [...DEFAULT_DOPAMENU]
   };
@@ -279,7 +280,9 @@ export function createDayPlan(key, now = new Date()) {
     waitingEventStartMinutes: null,
     selfCare: "",
     mantra: "",
-    shutdown: null
+    shutdown: null,
+    inboxSuggestions: [],
+    processedEventIds: []
   };
 }
 
@@ -479,4 +482,205 @@ export function escapeHtml(str) {
 
 export function estimateStorageBytes(state) {
   return new TextEncoder().encode(JSON.stringify(state)).length;
+}
+
+const ALLOWED_URI_SCHEMES = new Set([
+  "https:",
+  "http:",
+  "mailto:",
+  "vscode:",
+  "obsidian:",
+  "shortcuts:",
+  "dayboot:"
+]);
+
+export function isSafeUri(uri) {
+  if (uri === undefined || uri === null || uri === "") return true;
+  if (typeof uri !== "string" || uri.length > 2048) return false;
+  try {
+    return ALLOWED_URI_SCHEMES.has(new URL(uri.trim()).protocol.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+export function applyInboxEvent(state, plan, event, now = new Date()) {
+  if (!event || typeof event !== "object" || event.schemaVersion !== 1) {
+    return { applied: false, reason: "invalid_schema" };
+  }
+  const eventId = String(event.eventId || "").trim();
+  if (!eventId) return { applied: false, reason: "missing_event_id" };
+  if (!Array.isArray(plan.inboxSuggestions)) plan.inboxSuggestions = [];
+  if (!Array.isArray(plan.processedEventIds)) plan.processedEventIds = [];
+  if (plan.processedEventIds.includes(eventId)) return { applied: false, reason: "duplicate" };
+
+  if (event.origin?.uri && !isSafeUri(event.origin.uri)) {
+    return { applied: false, reason: "unsafe_uri" };
+  }
+
+  const origin = event.origin && typeof event.origin.provider === "string" && event.origin.provider.trim()
+    ? {
+        provider: event.origin.provider.trim().slice(0, 64),
+        kind: typeof event.origin.kind === "string" ? event.origin.kind : undefined,
+        externalId: typeof event.origin.externalId === "string" ? event.origin.externalId.slice(0, 256) : undefined,
+        uri: event.origin.uri ? String(event.origin.uri).trim() : undefined,
+        contextHint: typeof event.origin.contextHint === "string" ? event.origin.contextHint.slice(0, 280) : undefined,
+        syncedAt: now.toISOString()
+      }
+    : undefined;
+
+  if (event.op === "propose_task") {
+    const title = String(event.title || "").trim().slice(0, 240);
+    if (!title) return { applied: false, reason: "missing_title" };
+    const dupByExternal = origin?.externalId && (
+      plan.tasks.some((t) => t.origin?.provider === origin.provider && t.origin?.externalId === origin.externalId) ||
+      plan.inboxSuggestions.some((s) => s.origin?.provider === origin.provider && s.origin?.externalId === origin.externalId)
+    );
+    const dupByTitle = !origin?.externalId && (
+      plan.tasks.some((t) => t.title.toLowerCase() === title.toLowerCase()) ||
+      plan.inboxSuggestions.some((s) => s.title.toLowerCase() === title.toLowerCase())
+    );
+    if (dupByExternal || dupByTitle) {
+      plan.processedEventIds.push(eventId);
+      return { applied: false, reason: "duplicate" };
+    }
+    plan.inboxSuggestions.push({
+      id: eventId,
+      title,
+      firstPhysicalStep: String(event.firstPhysicalStep || "").slice(0, 280),
+      doneEnough: String(event.doneEnough || "").slice(0, 280),
+      estimatedMinutes: Math.max(1, Math.min(720, Math.round(Number(event.estimatedMinutes) || 30))),
+      createdAt: now.toISOString(),
+      origin
+    });
+  } else if (event.op === "park_side_quest") {
+    const text = String(event.title || event.text || "").trim().slice(0, 240);
+    if (!text) return { applied: false, reason: "missing_text" };
+    state.sideQuests.unshift({ id: makeId(), text, createdAt: now.toISOString(), promotedToDayKey: null, origin });
+  } else if (event.op === "complete_task") {
+    const q = String(event.title || "").trim().toLowerCase();
+    const target = plan.tasks.find((t) =>
+      (event.taskId && t.id === event.taskId) ||
+      (origin?.externalId && t.origin?.provider === origin.provider && t.origin?.externalId === origin.externalId) ||
+      (q && (t.title.toLowerCase() === q || t.title.toLowerCase().includes(q)))
+    );
+    if (!target) return { applied: false, reason: "not_found" };
+    target.isCompleted = true;
+  } else if (event.op === "save_shutdown_note") {
+    plan.shutdown = {
+      whereIStopped: String(event.whereIStopped || plan.shutdown?.whereIStopped || "").slice(0, 400),
+      nextFirstStep: String(event.nextFirstStep || plan.shutdown?.nextFirstStep || "").slice(0, 400),
+      oneWin: String(event.oneWin || plan.shutdown?.oneWin || "").slice(0, 400),
+      completedAt: now.toISOString()
+    };
+  } else {
+    return { applied: false, reason: "unknown_op" };
+  }
+
+  plan.processedEventIds.push(eventId);
+  if (plan.processedEventIds.length > 500) {
+    plan.processedEventIds = plan.processedEventIds.slice(-500);
+  }
+  return { applied: true };
+}
+
+export function parseAgentBrief(rawText, state, plan, now = new Date()) {
+  const trimmed = String(rawText || "").trim();
+  if (!trimmed) return 0;
+  let added = 0;
+
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      const list = Array.isArray(parsed) ? parsed.slice(0, 20) : [parsed];
+      for (const evt of list) {
+        if (applyInboxEvent(state, plan, evt, now).applied) added += 1;
+      }
+      return added;
+    } catch {
+      // Fall through to plain-text bullet parsing
+    }
+  }
+
+  for (const rawLine of trimmed.split(/\r?\n/).slice(0, 20)) {
+    let line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    line = line.replace(/^([-*•]\s*(\[[ xX]\]\s*)?)/, "").trim();
+    if (!line) continue;
+    const evt = {
+      schemaVersion: 1,
+      eventId: `brief-${makeId()}`,
+      op: "propose_task",
+      createdAt: now.toISOString(),
+      title: line.slice(0, 240),
+      origin: { provider: "brief", kind: "manual" }
+    };
+    if (applyInboxEvent(state, plan, evt, now).applied) added += 1;
+  }
+  return added;
+}
+
+export function renderTodayMarkdown(state, plan) {
+  const includePrivate = Boolean(state.settings?.exportPrivateReflections);
+  const top = plan.tasks.find((t) => t.priorityTier === "top_priority");
+  const importants = plan.tasks.filter((t) => t.priorityTier === "important");
+  const smalls = plan.tasks.filter((t) => t.priorityTier === "small_task");
+  const openParked = (state.sideQuests || []).filter((q) => !q.promotedToDayKey);
+  const fmt = (t) => {
+    const box = t.isCompleted ? "[x]" : "[ ]";
+    const prov = t.origin?.provider ? ` \`[${t.origin.provider}]\`` : "";
+    let out = `- ${box} **${t.title}** (${t.estimatedMinutes}m)${prov}`;
+    if (t.firstPhysicalStep) out += `\n  - First step: ${t.firstPhysicalStep}`;
+    if (t.origin?.uri && isSafeUri(t.origin.uri)) out += `\n  - Source: ${t.origin.uri}`;
+    return out;
+  };
+
+  const lines = [
+    `# DayBoot — ${plan.sheetTitle}`,
+    "",
+    `- **Date:** ${plan.dayKey}`,
+    `- **Capacity:** ${plan.capacity}`,
+    `- **Morning sheet:** ${plan.completedAt ? "Completed" : "In progress"}`,
+    ""
+  ];
+  lines.push("## Top Priority", top ? fmt(top) : "_Not chosen yet._");
+  if (importants.length) lines.push("", "## Important or Urgent", ...importants.map(fmt));
+  if (smalls.length) lines.push("", "## Small Tasks", ...smalls.map(fmt));
+  if (openParked.length) lines.push("", "## Parked Side Quests", ...openParked.map((q) => `- ${q.text}`));
+  if (includePrivate) {
+    lines.push("", "## Private Reflections (Opt-in)");
+    if (plan.selfCare) lines.push(`- **Self care:** ${plan.selfCare}`);
+    if (plan.mantra) lines.push(`- **Mantra:** ${plan.mantra}`);
+    if (plan.shutdown?.oneWin) lines.push(`- **One win:** ${plan.shutdown.oneWin}`);
+  }
+  return lines.join("\n") + "\n";
+}
+
+export function renderTodayJSON(state, plan) {
+  const includePrivate = Boolean(state.settings?.exportPrivateReflections);
+  const cleanTask = (t) => ({
+    id: t.id,
+    title: t.title,
+    isCompleted: t.isCompleted,
+    isPinnedDaily: t.isPinnedDaily,
+    firstPhysicalStep: t.firstPhysicalStep || null,
+    estimatedMinutes: t.estimatedMinutes,
+    origin: t.origin || null
+  });
+  const top = plan.tasks.find((t) => t.priorityTier === "top_priority");
+  return {
+    schemaVersion: 1,
+    dayKey: plan.dayKey,
+    sheetTitle: plan.sheetTitle,
+    capacity: plan.capacity,
+    isUnlocked: Boolean(plan.completedAt || plan.bypassedEmergency),
+    topPriority: top ? cleanTask(top) : null,
+    important: plan.tasks.filter((t) => t.priorityTier === "important").map(cleanTask),
+    smallTasks: plan.tasks.filter((t) => t.priorityTier === "small_task").map(cleanTask),
+    suggestedCount: (plan.inboxSuggestions || []).length,
+    parkedSideQuests: (state.sideQuests || []).filter((q) => !q.promotedToDayKey).map((q) => ({ id: q.id, text: q.text })),
+    selfCare: includePrivate && plan.selfCare ? plan.selfCare : null,
+    mantra: includePrivate && plan.mantra ? plan.mantra : null,
+    updatedAt: new Date().toISOString()
+  };
 }

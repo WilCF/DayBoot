@@ -2,6 +2,16 @@
 
 All notable changes to DayBoot are documented here.
 
+## [1.1.0] — 2027-01-01
+
+### Added
+- **Universal AI agent integration (Phase 1 + Phase 2)** — zero OAuth inside DayBoot, zero cloud backend:
+  - `schemas/dayboot-inbox.v1.schema.json` append-only event contract with `origin` deep links & URI scheme allowlist (`https`, `http`, `mailto`, `vscode`, `obsidian`, `shortcuts`, `dayboot`).
+  - `packages/dayboot-mcp/` zero-dependency stdio MCP server (`dayboot://today`, `dayboot://today-md`, 5 tools) + `dayboot` CLI (`today`, `propose`, `park`, `done`, `shutdown`, `doctor`).
+  - `skills/dayboot-sync/SKILL.md` portable agent skill + `docs/AGENT_INTEGRATION.md`.
+  - macOS & PWA **Suggested from your tools** tray inside `DUMP`, **Paste Agent Brief** (Markdown bullets or JSON), clickable source links, automatic atomic `today.json` / `TODAY.md` export with opt-in `exportPrivateReflections` (default `false`), mirror folder selector (macOS), and Android `share_target` / URL handoff (PWA).
+- **macOS UX upgrades**: menu bar timer displays `<task> · <time>`, regular Dock/`Window`-menu app for Sidecar + `Screen` switcher on the locked sheet, resizable Companion window, and POSIX `flock` single-instance guard.
+
 ## [1.0.0] — 2026-12-30
 
 ### Added

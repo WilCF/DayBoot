@@ -17,5 +17,14 @@
     { "name": "Start Morning Sheet", "url": "./?view=boot" },
     { "name": "Side-Quest Parking Lot", "url": "./?tab=park" },
     { "name": "When You Feel Stuck", "url": "./?tab=stuck" }
-  ]
+  ],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": {
+      "title": "share_title",
+      "text": "share_text",
+      "url": "share_url"
+    }
+  }
 }

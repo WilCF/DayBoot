@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var popover: NSPopover?
     private var companionWindow: NSWindow?
     private var rolloverTimer: Timer?
+    private var inboxTimer: Timer?
     private var bodyCheckTimer: Timer?
     private var wakeObserver: NSObjectProtocol?
     private var reopenDistributedObserver: NSObjectProtocol?
@@ -45,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupMenuBar()
         observeMenuBarTitle()
         setupRolloverMonitoring()
+        setupInboxPolling()
         scheduleBodyNeedsTimer()
 
         reopenDistributedObserver = DistributedNotificationCenter.default().addObserver(
@@ -72,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         NSApp.presentationOptions = []
         rolloverTimer?.invalidate()
+        inboxTimer?.invalidate()
         bodyCheckTimer?.invalidate()
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
@@ -326,8 +329,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func setupInboxPolling() {
+        inboxTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.store.ingestInbox()
+            }
+        }
+    }
+
     private func checkForNewDay() {
         let rolled = store.ensureCurrentDayPlan()
+        _ = store.ingestInbox()
         if (rolled || store.needsDailyBoot) && store.settings.lockOnWakeNewDay && store.needsDailyBoot && !store.isBlockerActive {
             presentBlocker()
         }

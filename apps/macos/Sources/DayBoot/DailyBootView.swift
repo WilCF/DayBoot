@@ -11,6 +11,10 @@ final class DailyBootUIState: ObservableObject {
     @Published var icsMessage = ""
     @Published var selectedDumpTaskForEdit: UUID?
     @Published var guidedStepIndex: Int = 0
+    @Published var showSuggestedTray: Bool = false
+    @Published var showPasteBrief: Bool = false
+    @Published var briefText: String = ""
+    @Published var briefStatus: String = ""
 }
 
 struct DailyBootView: View {
@@ -573,6 +577,157 @@ struct DailyBootView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(DayBootTheme.inkSecondary)
 
+            // Suggested from your tools (append-only inbox tray — never bypasses PRIORITIZE)
+            if !store.currentPlan.inboxSuggestions.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Button {
+                        ui.showSuggestedTray.toggle()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: ui.showSuggestedTray ? "chevron.down" : "chevron.right")
+                                .font(.system(size: 10, weight: .bold))
+                            Text("Suggested from your tools (\(store.currentPlan.inboxSuggestions.count))")
+                                .font(.system(size: 11.5, weight: .bold))
+                            Spacer()
+                            Text("Pull in what fits today")
+                                .font(.system(size: 10))
+                                .foregroundStyle(DayBootTheme.inkSecondary)
+                        }
+                        .foregroundStyle(DayBootTheme.sageInk)
+                    }
+                    .buttonStyle(.plain)
+
+                    if ui.showSuggestedTray {
+                        ForEach(store.currentPlan.inboxSuggestions.prefix(8)) { s in
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(s.title)
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(DayBootTheme.inkPrimary)
+                                        if let provider = s.origin?.provider {
+                                            Text(provider)
+                                                .font(.system(size: 9, weight: .bold))
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 1)
+                                                .background(Color.white)
+                                                .foregroundStyle(DayBootTheme.inkSecondary)
+                                                .clipShape(Capsule())
+                                        }
+                                        if let url = s.origin?.safeURL {
+                                            Button {
+                                                NSWorkspace.shared.open(url)
+                                            } label: {
+                                                Image(systemName: "arrow.up.right.square")
+                                                    .font(.system(size: 11))
+                                                    .foregroundStyle(DayBootTheme.sageInk)
+                                            }
+                                            .buttonStyle(.plain)
+                                            .help("Open \(url.absoluteString)")
+                                        }
+                                    }
+                                    if !s.firstPhysicalStep.isEmpty {
+                                        Text(s.firstPhysicalStep)
+                                            .font(.system(size: 10.5))
+                                            .foregroundStyle(DayBootTheme.inkSecondary)
+                                    }
+                                }
+                                Spacer()
+                                Button("Add") { store.acceptSuggestion(UUIDOrString(s.id)) }
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(DayBootTheme.headerBlack)
+                                    .foregroundStyle(.white)
+                                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                                    .buttonStyle(.plain)
+                                Button("Park") { store.parkSuggestion(s.id) }
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(DayBootTheme.inkSecondary)
+                                    .buttonStyle(.plain)
+                                Button {
+                                    store.dismissSuggestion(s.id)
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(DayBootTheme.inkSecondary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(8)
+                            .background(Color.white.opacity(0.75))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                    }
+                }
+                .padding(10)
+                .background(DayBootTheme.smallTaskFill.opacity(0.6))
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    ui.showPasteBrief.toggle()
+                } label: {
+                    Label(ui.showPasteBrief ? "Hide Agent Brief" : "Paste Agent Brief", systemImage: "doc.on.clipboard")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(DayBootTheme.inkSecondary)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    let r = store.ingestInbox()
+                    ui.briefStatus = r.processed > 0 ? "Pulled \(r.processed) item(s) from inbox." : "Inbox is up to date."
+                    if r.processed > 0 { ui.showSuggestedTray = true }
+                } label: {
+                    Label("Sync Inbox", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(DayBootTheme.inkSecondary)
+                }
+                .buttonStyle(.plain)
+
+                if !ui.briefStatus.isEmpty {
+                    Text(ui.briefStatus)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(DayBootTheme.sageInk)
+                }
+                Spacer()
+            }
+
+            if ui.showPasteBrief {
+                VStack(alignment: .leading, spacing: 6) {
+                    TextEditor(text: $ui.briefText)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .frame(height: 82)
+                        .padding(4)
+                        .background(DayBootTheme.rowTint)
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(DayBootTheme.hairline))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    HStack {
+                        Text("Accepts Markdown `- [ ]` bullets or `dayboot-inbox.v1` JSON.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(DayBootTheme.inkSecondary)
+                        Spacer()
+                        Button("Queue Suggestions") {
+                            let added = store.ingestAgentBrief(ui.briefText)
+                            ui.briefStatus = added > 0 ? "Added \(added) suggestion(s) above." : "No new items found."
+                            if added > 0 {
+                                ui.briefText = ""
+                                ui.showPasteBrief = false
+                                ui.showSuggestedTray = true
+                            }
+                        }
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(DayBootTheme.headerBlack)
+                        .foregroundStyle(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
             HStack(spacing: 8) {
                 TextField("Type a task and press Return…", text: $ui.newTaskText)
                     .textFieldStyle(.plain)
@@ -616,6 +771,28 @@ struct DailyBootView: View {
                                 .background(DayBootTheme.sageBanner.opacity(0.7))
                                 .foregroundStyle(DayBootTheme.bannerSageInk)
                                 .clipShape(RoundedRectangle(cornerRadius: 4))
+                        }
+
+                        if let provider = task.origin?.provider {
+                            Text(provider)
+                                .font(.system(size: 9, weight: .bold))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(Color.white)
+                                .foregroundStyle(DayBootTheme.inkSecondary)
+                                .clipShape(Capsule())
+                        }
+
+                        if let url = task.origin?.safeURL {
+                            Button {
+                                NSWorkspace.shared.open(url)
+                            } label: {
+                                Image(systemName: "arrow.up.right.square")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(DayBootTheme.sageInk)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Open source: \(url.absoluteString)")
                         }
 
                         Spacer()

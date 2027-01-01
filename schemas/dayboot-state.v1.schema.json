@@ -67,6 +67,32 @@
         "completedAt": { "type": ["string", "null"], "format": "date-time" }
       }
     },
+    "TaskOrigin": {
+      "type": "object",
+      "required": ["provider"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "enum": ["agent", "email", "task", "calendar", "repo", "manual"] },
+        "provider": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "externalId": { "type": "string", "maxLength": 256 },
+        "uri": { "type": "string", "maxLength": 2048 },
+        "contextHint": { "type": "string", "maxLength": 280 },
+        "syncedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "InboxSuggestion": {
+      "type": "object",
+      "required": ["id", "title", "createdAt"],
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string", "minLength": 1 },
+        "firstPhysicalStep": { "type": "string" },
+        "doneEnough": { "type": "string" },
+        "estimatedMinutes": { "type": "integer", "minimum": 1, "maximum": 720 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "origin": { "$ref": "#/$defs/TaskOrigin" }
+      }
+    },
     "DayTask": {
       "type": "object",
       "required": ["id", "title", "isPinnedDaily", "isCompleted", "bucket", "estimatedMinutes"],
@@ -82,7 +108,8 @@
         "doneEnough": { "type": "string" },
         "estimatedMinutes": { "type": "integer", "minimum": 1, "maximum": 720 },
         "friction": { "type": "string" },
-        "scheduledStartMinutes": { "type": ["integer", "null"], "minimum": 0, "maximum": 1439 }
+        "scheduledStartMinutes": { "type": ["integer", "null"], "minimum": 0, "maximum": 1439 },
+        "origin": { "$ref": "#/$defs/TaskOrigin" }
       }
     },
     "SideQuestItem": {
@@ -116,7 +143,15 @@
         "waitingEventStartMinutes": { "type": ["integer", "null"], "minimum": 0, "maximum": 1439 },
         "selfCare": { "type": "string" },
         "mantra": { "type": "string" },
-        "shutdown": { "$ref": "#/$defs/EveningShutdown" }
+        "shutdown": { "$ref": "#/$defs/EveningShutdown" },
+        "inboxSuggestions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/InboxSuggestion" }
+        },
+        "processedEventIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
       }
     },
     "AppSettings": {
@@ -131,6 +166,8 @@
         "gentleSoundsEnabled": { "type": "boolean" },
         "bodyCheckIntervalMinutes": { "type": "integer", "minimum": 0, "maximum": 360 },
         "guidedStepMode": { "type": "boolean" },
+        "syncFolderPath": { "type": ["string", "null"] },
+        "exportPrivateReflections": { "type": "boolean" },
         "pinnedDailyHabits": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
