@@ -67,6 +67,7 @@ public final class DayBootStore: ObservableObject {
         var topPriority: ExportTask?
         var important: [ExportTask]
         var smallTasks: [ExportTask]
+        var unprioritizedDump: [ExportTask]
         var suggestedCount: Int
         var parkedSideQuests: [ExportSideQuest]
         var waitingEvent: String?
@@ -202,6 +203,13 @@ public final class DayBootStore: ObservableObject {
             smalls.forEach { lines.append(formatMarkdownTask($0)) }
         }
 
+        let unprioritized = currentPlan.todayDumpTasks.filter { $0.priorityTier == nil }
+        if !unprioritized.isEmpty {
+            lines.append("")
+            lines.append("## Unprioritized Dump")
+            unprioritized.forEach { lines.append(formatMarkdownTask($0)) }
+        }
+
         if !currentPlan.inboxSuggestions.isEmpty {
             lines.append("")
             lines.append("## Suggested From Tools (\(currentPlan.inboxSuggestions.count))")
@@ -269,6 +277,7 @@ public final class DayBootStore: ObservableObject {
             topPriority: currentPlan.topPriorityTask.map(toExportTask),
             important: currentPlan.prioritizedTasks.filter { $0.priorityTier == .important }.map(toExportTask),
             smallTasks: currentPlan.prioritizedTasks.filter { $0.priorityTier == .smallTask }.map(toExportTask),
+            unprioritizedDump: currentPlan.todayDumpTasks.filter { $0.priorityTier == nil }.map(toExportTask),
             suggestedCount: currentPlan.inboxSuggestions.count,
             parkedSideQuests: openSideQuests.map { ExportSideQuest(id: $0.id.uuidString, text: $0.text, origin: $0.origin) },
             waitingEvent: currentPlan.waitingEventLabel.isEmpty ? nil : currentPlan.waitingEventLabel,

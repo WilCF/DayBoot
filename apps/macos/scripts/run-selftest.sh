@@ -150,7 +150,10 @@ struct Runner {
         let briefAdded = store.ingestAgentBrief("- [ ] Triage 3 GitHub issues\n- [ ] Water plants")
         check(briefAdded == 2, "ingestAgentBrief parses markdown checkboxes")
 
-        print("ALL SELF-TESTS PASSED (31/31)")
+        store.addTask(title: "Unassigned brain dump item")
+        check(store.renderTodayMarkdown().contains("## Unprioritized Dump") && store.renderTodayMarkdown().contains("Unassigned brain dump item"), "TODAY.md includes unprioritized dump items")
+
+        print("ALL SELF-TESTS PASSED (32/32)")
     }
 }
 SWIFT

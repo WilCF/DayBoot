@@ -625,6 +625,7 @@ export function renderTodayMarkdown(state, plan) {
   const top = plan.tasks.find((t) => t.priorityTier === "top_priority");
   const importants = plan.tasks.filter((t) => t.priorityTier === "important");
   const smalls = plan.tasks.filter((t) => t.priorityTier === "small_task");
+  const unprioritized = plan.tasks.filter((t) => t.bucket === "today" && !t.priorityTier);
   const openParked = (state.sideQuests || []).filter((q) => !q.promotedToDayKey);
   const fmt = (t) => {
     const box = t.isCompleted ? "[x]" : "[ ]";
@@ -646,6 +647,7 @@ export function renderTodayMarkdown(state, plan) {
   lines.push("## Top Priority", top ? fmt(top) : "_Not chosen yet._");
   if (importants.length) lines.push("", "## Important or Urgent", ...importants.map(fmt));
   if (smalls.length) lines.push("", "## Small Tasks", ...smalls.map(fmt));
+  if (unprioritized.length) lines.push("", "## Unprioritized Dump", ...unprioritized.map(fmt));
   if (openParked.length) lines.push("", "## Parked Side Quests", ...openParked.map((q) => `- ${q.text}`));
   if (includePrivate) {
     lines.push("", "## Private Reflections (Opt-in)");
@@ -677,6 +679,7 @@ export function renderTodayJSON(state, plan) {
     topPriority: top ? cleanTask(top) : null,
     important: plan.tasks.filter((t) => t.priorityTier === "important").map(cleanTask),
     smallTasks: plan.tasks.filter((t) => t.priorityTier === "small_task").map(cleanTask),
+    unprioritizedDump: plan.tasks.filter((t) => t.bucket === "today" && !t.priorityTier).map(cleanTask),
     suggestedCount: (plan.inboxSuggestions || []).length,
     parkedSideQuests: (state.sideQuests || []).filter((q) => !q.promotedToDayKey).map((q) => ({ id: q.id, text: q.text })),
     selfCare: includePrivate && plan.selfCare ? plan.selfCare : null,

@@ -167,4 +167,22 @@ test("parseAgentBrief handles markdown checkboxes and TODAY.md respects privacy 
   state.settings.exportPrivateReflections = true;
   assert.equal(renderTodayMarkdown(state, plan).includes("Secret personal mantra"), true);
   assert.equal(renderTodayJSON(state, plan).mantra, "Secret personal mantra");
+
+  plan.tasks.push({
+    id: "dump-1",
+    title: "Loose dump task",
+    isPinnedDaily: false,
+    isCompleted: false,
+    bucket: "today",
+    priorityTier: null,
+    prioritySlotIndex: null,
+    firstPhysicalStep: "",
+    doneEnough: "",
+    estimatedMinutes: 15,
+    friction: "none",
+    scheduledStartMinutes: null
+  });
+  assert.equal(renderTodayMarkdown(state, plan).includes("## Unprioritized Dump"), true);
+  assert.equal(renderTodayMarkdown(state, plan).includes("Loose dump task"), true);
+  assert.equal(renderTodayJSON(state, plan).unprioritizedDump.length, 1);
 });
