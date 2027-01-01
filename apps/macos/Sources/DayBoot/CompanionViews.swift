@@ -729,6 +729,28 @@ struct CompanionPopoverView: View {
                     .font(.system(size: 10.5))
                 }
 
+                if RemindersExporter.shared.hasAccess {
+                    Picker("Reminders list (read-only)", selection: $store.settings.remindersListName) {
+                        Text("Off").tag(String?.none)
+                        ForEach(RemindersExporter.shared.listNames, id: \.self) { Text($0).tag(String?.some($0)) }
+                    }
+                    .font(.system(size: 11))
+                    .onChange(of: store.settings.remindersListName) { _, _ in
+                        store.save()
+                        RemindersExporter.shared.export(from: store)
+                    }
+                } else {
+                    Button("Connect Reminders (read-only)…") {
+                        Task {
+                            let granted = await RemindersExporter.shared.requestAccess()
+                            ui.statusBanner = granted
+                                ? "Reminders connected. Choose a list above."
+                                : "Reminders access is off. Allow DayBoot in System Settings > Privacy & Security > Reminders."
+                        }
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                }
+
                 Toggle("Include private reflections in TODAY.md / today.json", isOn: $store.settings.exportPrivateReflections)
                     .font(.system(size: 11))
                     .onChange(of: store.settings.exportPrivateReflections) { _, _ in store.save() }

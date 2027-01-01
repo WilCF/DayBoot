@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var companionWindow: NSWindow?
     private var rolloverTimer: Timer?
     private var inboxTimer: Timer?
+    private var remindersTimer: Timer?
     private var bodyCheckTimer: Timer?
     private var wakeObserver: NSObjectProtocol?
     private var reopenDistributedObserver: NSObjectProtocol?
@@ -75,6 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.presentationOptions = []
         rolloverTimer?.invalidate()
         inboxTimer?.invalidate()
+        remindersTimer?.invalidate()
         bodyCheckTimer?.invalidate()
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
@@ -335,10 +337,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.store.ingestInbox()
             }
         }
+        RemindersExporter.shared.export(from: store)
+        remindersTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                RemindersExporter.shared.export(from: self.store)
+            }
+        }
     }
 
     private func checkForNewDay() {
         let rolled = store.ensureCurrentDayPlan()
+        if rolled { RemindersExporter.shared.export(from: store) }
         _ = store.ingestInbox()
         if (rolled || store.needsDailyBoot) && store.settings.lockOnWakeNewDay && store.needsDailyBoot && !store.isBlockerActive {
             presentBlocker()

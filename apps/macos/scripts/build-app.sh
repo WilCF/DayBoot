@@ -63,6 +63,8 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
   <false/>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <key>NSRemindersFullAccessUsageDescription</key>
+  <string>DayBoot reads due reminders from the list you choose so it can suggest them in your morning dump. It never changes them.</string>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
 </dict>

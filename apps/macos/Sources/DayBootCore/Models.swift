@@ -487,6 +487,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var bodyCheckIntervalMinutes: Int = 90
     public var guidedStepMode: Bool = false
     public var syncFolderPath: String? = nil
+    public var remindersListName: String? = nil
     public var exportPrivateReflections: Bool = false
     public var pinnedDailyHabits: [String] = ["meditate"]
     public var dopamenuItems: [String] = [
@@ -514,6 +515,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         bodyCheckIntervalMinutes = try c.decodeIfPresent(Int.self, forKey: .bodyCheckIntervalMinutes) ?? defaults.bodyCheckIntervalMinutes
         guidedStepMode = try c.decodeIfPresent(Bool.self, forKey: .guidedStepMode) ?? defaults.guidedStepMode
         syncFolderPath = try c.decodeIfPresent(String.self, forKey: .syncFolderPath)
+        remindersListName = try c.decodeIfPresent(String.self, forKey: .remindersListName)
         exportPrivateReflections = try c.decodeIfPresent(Bool.self, forKey: .exportPrivateReflections) ?? false
         let habits = try c.decodeIfPresent([String].self, forKey: .pinnedDailyHabits) ?? defaults.pinnedDailyHabits
         pinnedDailyHabits = habits.isEmpty ? ["meditate"] : habits
