@@ -9,6 +9,7 @@ import {
   isSafeUri,
   buildInboxEvent,
   writeInboxEvent,
+  queryTaskHistory,
   inspectDoctor
 } from "../src/bridge.mjs";
 
@@ -119,13 +120,13 @@ test("MCP stdio server handles initialize, resources, tools, and unsafe URI reje
     assert.equal(init.result.serverInfo.name, "dayboot-mcp");
 
     const resList = await rpc(2, "resources/list");
-    assert.equal(resList.result.resources.length, 2);
+    assert.equal(resList.result.resources.length, 3);
 
     const todayRes = await rpc(3, "resources/read", { uri: "dayboot://today" });
     assert.ok(todayRes.result.contents[0].text.includes("low"));
 
     const toolList = await rpc(4, "tools/list");
-    assert.equal(toolList.result.tools.length, 5);
+    assert.equal(toolList.result.tools.length, 6);
 
     const propose = await rpc(5, "tools/call", {
       name: "propose_dump_candidates",
@@ -143,6 +144,52 @@ test("MCP stdio server handles initialize, resources, tools, and unsafe URI reje
     assert.equal(bad.result.isError, true);
 
     child.kill();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("queryTaskHistory counts check-offs across days and omits private reflections", () => {
+  const dir = makeTempDir();
+  try {
+    const sampleState = {
+      schemaVersion: 1,
+      plans: {
+        "2026-12-30": {
+          dayKey: "2026-12-30",
+          mantra: "Private mantra",
+          tasks: [
+            { title: "meditate", isCompleted: true, isPinnedDaily: true, priorityTier: "small_task" },
+            { title: "draft story", isCompleted: false }
+          ]
+        },
+        "2026-12-31": {
+          dayKey: "2026-12-31",
+          mantra: "Private mantra 2",
+          tasks: [
+            { title: "meditate", isCompleted: false, isPinnedDaily: true, priorityTier: "small_task" }
+          ]
+        },
+        "2027-01-01": {
+          dayKey: "2027-01-01",
+          mantra: "Private mantra 3",
+          tasks: [
+            { title: "Meditate", isCompleted: true, isPinnedDaily: true, priorityTier: "small_task" }
+          ]
+        }
+      },
+      sideQuests: [],
+      settings: { resetHour: 4 }
+    };
+    fs.writeFileSync(path.join(dir, "state.json"), JSON.stringify(sampleState));
+
+    const res = queryTaskHistory({ query: "meditate", from: "2026-12-30", to: "2027-01-01" }, dir);
+    assert.equal(res.daysInRange, 3);
+    assert.equal(res.matchedCount, 3);
+    assert.equal(res.completedCount, 2);
+    assert.deepEqual(res.daysCompleted, ["2026-12-30", "2027-01-01"]);
+    assert.deepEqual(res.daysIncomplete, ["2026-12-31"]);
+    assert.equal(JSON.stringify(res).includes("Private mantra"), false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

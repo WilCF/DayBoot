@@ -4,6 +4,7 @@
  */
 
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
   resolveDataDir,
@@ -11,8 +12,11 @@ import {
   writeInboxEvent,
   readTodayJson,
   readTodayMarkdown,
+  queryTaskHistory,
   inspectDoctor
 } from "./bridge.mjs";
+import { runReconcile } from "./reconcile.mjs";
+import { taskHistory } from "./history.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const serverScript = path.resolve(__dirname, "server.mjs");
@@ -48,10 +52,13 @@ function main() {
 
 Usage:
   dayboot today [--json | --md]
+  dayboot history [query] [--days 7] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--completed] [--json]
   dayboot propose "<title>" [--step "..."] [--done "..."] [--mins 15] [--provider "..."] [--kind task|email|agent|repo] [--id "..."] [--uri "..."] [--hint "..."]
   dayboot park "<text>" [--provider "..."] [--uri "..."]
   dayboot done "<task title>" [--task-id "..."] [--note "..."] [--provider "..."]
   dayboot shutdown [--stopped "..."] [--next "..."] [--win "..."]
+  dayboot history ["<task>"] [--days 7] [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+  dayboot reconcile [--apply] [--notify] [--now <ISO time>]   (dry run unless --apply)
   dayboot doctor
 `);
     return;
@@ -63,6 +70,54 @@ Usage:
         console.log(JSON.stringify(readTodayJson(dataDir), null, 2));
       } else {
         process.stdout.write(readTodayMarkdown(dataDir));
+      }
+      return;
+    }
+
+    if (cmd === "history") {
+      console.log(JSON.stringify(taskHistory(dataDir, {
+        task: positional.join(" "), from: flags.from, to: flags.to, days: flags.days
+      }), null, 2));
+      return;
+    }
+
+    if (cmd === "reconcile") {
+      const now = flags.now ? new Date(flags.now) : new Date();
+      if (Number.isNaN(now.getTime())) throw new Error("--now must be an ISO time.");
+      const result = runReconcile(dataDir, { now, apply: flags.apply === true });
+      console.log(JSON.stringify(result, null, 2));
+      if (flags.notify === true && flags.apply === true && result.alerts.length) {
+        // Text goes in as an argument, never as script source.
+        execFileSync("/usr/bin/osascript", [
+          "-e", "on run argv", "-e", "display notification (item 1 of argv) with title \"DayBoot sync\"", "-e", "end run",
+          "--", result.alerts.join("\n")
+        ]);
+      }
+      return;
+    }
+
+    if (cmd === "history") {
+      const q = positional.join(" ").trim();
+      const res = queryTaskHistory({
+        query: q || undefined,
+        days: flags.days !== undefined ? Number(flags.days) : undefined,
+        from: typeof flags.from === "string" ? flags.from : undefined,
+        to: typeof flags.to === "string" ? flags.to : undefined,
+        onlyCompleted: Boolean(flags.completed)
+      }, dataDir);
+      if (flags.json) {
+        console.log(JSON.stringify(res, null, 2));
+      } else {
+        const label = res.query ? `"${res.query}"` : "all tasks";
+        console.log(`DayBoot History for ${label} (${res.from || "?"} to ${res.to || "?"})`);
+        console.log(`Days in range with plan: ${res.daysInRange} (total saved: ${res.totalDaysWithPlans})`);
+        console.log(`Completed: ${res.completedCount} of ${res.matchedCount} entries`);
+        if (res.daysCompleted.length) {
+          console.log(`Completed days: ${res.daysCompleted.join(", ")}`);
+        }
+        for (const e of res.entries) {
+          console.log(`  ${e.dayKey} [${e.isCompleted ? "x" : " "}] ${e.title}`);
+        }
       }
       return;
     }

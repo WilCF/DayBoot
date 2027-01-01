@@ -12,8 +12,10 @@ import {
   buildInboxEvent,
   writeInboxEvent,
   readTodayJson,
-  readTodayMarkdown
+  readTodayMarkdown,
+  queryTaskHistory
 } from "./bridge.mjs";
+import { taskHistory } from "./history.mjs";
 
 const PROTOCOL_VERSION = "2024-11-05";
 const SERVER_INFO = { name: "dayboot-mcp", version: "1.0.0" };
@@ -27,6 +29,33 @@ const TOOLS = [
       type: "object",
       properties: {
         format: { type: "string", enum: ["json", "markdown"], default: "json" }
+      }
+    }
+  },
+  {
+    name: "get_task_history",
+    description: "Read-only track record across past days: how often a task was planned and checked off. Use for questions like 'how often did I meditate last week?'. Set from/to for a calendar week; otherwise it covers the last `days` days. Days without a plan are unknown, not missed.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        task: { type: "string", maxLength: 240, description: "Words in the task title. Omit for all tasks." },
+        from: { type: "string", description: "First day, YYYY-MM-DD." },
+        to: { type: "string", description: "Last day, YYYY-MM-DD. Defaults to the latest recorded day." },
+        days: { type: "integer", minimum: 1, maximum: 3660, default: 7 }
+      }
+    }
+  },
+  {
+    name: "get_task_history",
+    description: "Read-only historical lookup across all saved DayBoot days in state.json (kept indefinitely; never auto-deleted). Answers questions like 'how often did I meditate last week?' or 'show completed tasks matching X'. Omits private reflections (mantra, self-care, body check).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", maxLength: 120, description: "Case-insensitive substring match on task title (e.g. 'meditate')." },
+        days: { type: "integer", minimum: 1, maximum: 3650, description: "Look back N days from today (e.g. 7 for last week, 30 for last month)." },
+        from: { type: "string", description: "Optional inclusive start date (YYYY-MM-DD)." },
+        to: { type: "string", description: "Optional inclusive end date (YYYY-MM-DD)." },
+        onlyCompleted: { type: "boolean", default: false }
       }
     }
   },
@@ -115,6 +144,12 @@ const RESOURCES = [
     name: "Today's DayBoot Brief (Markdown)",
     description: "Concise LLM-friendly Markdown summary of today's plan.",
     mimeType: "text/markdown"
+  },
+  {
+    uri: "dayboot://history",
+    name: "DayBoot 30-Day Task History (JSON)",
+    description: "Read-only 30-day task completion summary across saved days (excludes private reflections).",
+    mimeType: "application/json"
   }
 ];
 
@@ -137,6 +172,15 @@ function handleToolCall(name, args = {}) {
       ? readTodayMarkdown(DATA_DIR)
       : JSON.stringify(readTodayJson(DATA_DIR), null, 2);
     return { content: [{ type: "text", text }] };
+  }
+
+  if (name === "get_task_history") {
+    return { content: [{ type: "text", text: JSON.stringify(taskHistory(DATA_DIR, args), null, 2) }] };
+  }
+
+  if (name === "get_task_history") {
+    const history = queryTaskHistory(args, DATA_DIR);
+    return { content: [{ type: "text", text: JSON.stringify(history, null, 2) }] };
   }
 
   if (name === "propose_dump_candidates") {
@@ -249,6 +293,10 @@ function handleMessage(msg) {
       } else if (uri === "dayboot://today-md") {
         sendResult(id, {
           contents: [{ uri, mimeType: "text/markdown", text: readTodayMarkdown(DATA_DIR) }]
+        });
+      } else if (uri === "dayboot://history") {
+        sendResult(id, {
+          contents: [{ uri, mimeType: "application/json", text: JSON.stringify(queryTaskHistory({ days: 30 }, DATA_DIR), null, 2) }]
         });
       } else {
         sendError(id, -32002, `Resource not found: ${uri}`);

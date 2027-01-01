@@ -198,6 +198,90 @@ export function readTodayMarkdown(dataDir = resolveDataDir()) {
   return "# DayBoot\n\nNo `export/TODAY.md` found yet. Open DayBoot to generate today's brief.\n";
 }
 
+export function queryTaskHistory(options = {}, dataDir = resolveDataDir()) {
+  const paths = getPaths(dataDir);
+  if (!fs.existsSync(paths.stateFile)) {
+    return {
+      status: "no_state_file",
+      retention: "DayBoot keeps all daily plans indefinitely in state.json (never auto-deletes old days).",
+      totalDaysWithPlans: 0,
+      daysInRange: 0,
+      matchedCount: 0,
+      completedCount: 0,
+      daysCompleted: [],
+      daysIncomplete: [],
+      entries: []
+    };
+  }
+
+  const raw = JSON.parse(fs.readFileSync(paths.stateFile, "utf8"));
+  const plans = raw?.plans && typeof raw.plans === "object" ? raw.plans : {};
+  const allKeys = Object.keys(plans).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+
+  const query = typeof options.query === "string" ? options.query.trim().toLowerCase() : "";
+  const onlyCompleted = Boolean(options.onlyCompleted);
+
+  let fromKey = typeof options.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(options.from) ? options.from : null;
+  let toKey = typeof options.to === "string" && /^\d{4}-\d{2}-\d{2}$/.test(options.to) ? options.to : null;
+
+  if (!fromKey && !toKey && options.days !== undefined) {
+    const days = Math.max(1, Math.min(3650, Math.round(Number(options.days) || 7)));
+    const end = new Date();
+    const start = new Date(end.getTime() - (days - 1) * 24 * 60 * 60 * 1000);
+    const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    fromKey = fmt(start);
+    toKey = fmt(end);
+  }
+
+  const inRangeKeys = allKeys.filter((k) => {
+    if (fromKey && k < fromKey) return false;
+    if (toKey && k > toKey) return false;
+    return true;
+  });
+
+  const entries = [];
+  const completedDaysSet = new Set();
+  const incompleteDaysSet = new Set();
+
+  for (const key of inRangeKeys) {
+    const plan = plans[key];
+    const tasks = Array.isArray(plan?.tasks) ? plan.tasks : [];
+    for (const t of tasks) {
+      if (!t || typeof t.title !== "string") continue;
+      if (query && !t.title.toLowerCase().includes(query)) continue;
+      if (onlyCompleted && !t.isCompleted) continue;
+
+      entries.push({
+        dayKey: key,
+        title: t.title,
+        isCompleted: Boolean(t.isCompleted),
+        isPinnedDaily: Boolean(t.isPinnedDaily),
+        priorityTier: t.priorityTier || null,
+        estimatedMinutes: t.estimatedMinutes || null
+      });
+      if (t.isCompleted) completedDaysSet.add(key);
+      else incompleteDaysSet.add(key);
+    }
+  }
+
+  const daysCompleted = [...completedDaysSet].sort();
+  const daysIncomplete = [...incompleteDaysSet].filter((d) => !completedDaysSet.has(d)).sort();
+
+  return {
+    query: query || null,
+    from: fromKey || allKeys[0] || null,
+    to: toKey || allKeys[allKeys.length - 1] || null,
+    retention: "DayBoot keeps all daily plans indefinitely in state.json (never auto-deletes old days).",
+    totalDaysWithPlans: allKeys.length,
+    daysInRange: inRangeKeys.length,
+    matchedCount: entries.length,
+    completedCount: entries.filter((e) => e.isCompleted).length,
+    daysCompleted,
+    daysIncomplete,
+    entries
+  };
+}
+
 export function inspectDoctor(dataDir = resolveDataDir()) {
   const paths = getPaths(dataDir);
   const countJson = (dir) => {
