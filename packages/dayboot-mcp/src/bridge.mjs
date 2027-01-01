@@ -162,15 +162,18 @@ export function buildInboxEvent(op, fields = {}) {
   return event;
 }
 
+let writeSeq = 0;
+
 /**
- * Atomic write-then-rename into <dataDir>/inbox/<ts>-<uuid>.json so DayBoot
- * never observes a half-written event file.
+ * Atomic write-then-rename into <dataDir>/inbox/<ts>-<seq>-<uuid>.json so DayBoot
+ * never observes a half-written event file and same-millisecond events keep FIFO order.
  */
 export function writeInboxEvent(event, dataDir = resolveDataDir()) {
   const paths = getPaths(dataDir);
   fs.mkdirSync(paths.inboxDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const filename = `${stamp}-${crypto.randomUUID().slice(0, 8)}.json`;
+  const seq = String((writeSeq = (writeSeq + 1) % 10000)).padStart(4, "0");
+  const filename = `${stamp}-${seq}-${crypto.randomUUID().slice(0, 8)}.json`;
   const target = path.join(paths.inboxDir, filename);
   const tmp = path.join(paths.inboxDir, `.${filename}.tmp`);
   fs.writeFileSync(tmp, JSON.stringify(event, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });

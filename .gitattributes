@@ -1,0 +1,16 @@
+* text=auto eol=lf
+*.sh text eol=lf
+*.mjs text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.css text eol=lf
+*.scss text eol=lf
+*.swift text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.service text eol=lf
+*.desktop text eol=lf
+*.ps1 text eol=lf
+*.png binary
+*.icns binary
+*.ico binary

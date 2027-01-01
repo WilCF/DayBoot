@@ -529,7 +529,7 @@ if (CHECK_ONLY) {
       drift = true;
       continue;
     }
-    const actual = fs.readFileSync(abs, "utf8");
+    const actual = fs.readFileSync(abs, "utf8").replace(/\r\n/g, "\n");
     if (actual !== expected) {
       console.error(`DRIFT: ${rel} does not match generated output from scripts/build-design-tokens.mjs`);
       drift = true;

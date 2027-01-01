@@ -30,7 +30,14 @@ final class RemindersExporter {
 
     /// Shows the macOS permission prompt. Only called from the Settings button.
     func requestAccess() async -> Bool {
-        (try? await eventStore.requestFullAccessToReminders()) ?? false
+        let granted = await Self.requestFullAccessOffActor()
+        if granted { eventStore.reset() }
+        return granted
+    }
+
+    private nonisolated static func requestFullAccessOffActor() async -> Bool {
+        let store = EKEventStore()
+        return (try? await store.requestFullAccessToReminders()) ?? false
     }
 
     func export(from store: DayBootStore) {
