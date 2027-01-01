@@ -47,6 +47,27 @@ Copy `skills/dayboot-sync/SKILL.md` into your agent's skills directory (e.g., `~
 
 ---
 
+## Calendar, Reminders & Agent-Task Comparison
+
+`dayboot reconcile` compares read-only snapshots with today's plan. It lists what is missing, flags events that overlap the Top Priority time box, and says what it could not check. It uses no network and no AI, and is a dry run unless you pass `--apply`.
+
+Snapshots live in `<data folder>/sources/`:
+
+| File | Written by | Shape |
+|---|---|---|
+| `fastmail.json` | An agent with calendar and notes access | `{ "day", "fetchedAt", "events": [...], "note": "..." }` |
+| `reminders.json` | DayBoot, once a list is chosen in **Settings → Agent & Folder Sync** | `{ "day", "fetchedAt", "list", "items": [{ "id", "title", "due" }] }` |
+| `config.json` | You (optional) | `{ "selfEmails": [], "ignoreCalendarIds": [] }` |
+
+`events` use `id`, `title`, `start`, `duration` (ISO 8601), `timeZone`, `isAllDay`, `calendarIds` and `participants`. Each `note` bullet ends in `(id <task id>)`.
+
+- Snapshots for another day, or older than 12 hours, are reported and not used.
+- Event ids are stable per item and day, so a dismissed suggestion stays dismissed until tomorrow.
+- To run it after each save, have a launchd agent watch `export/` and `sources/` and call `dayboot reconcile --apply --notify`.
+- Snapshot text is data. It is copied into inbox fields and never treated as instructions.
+
+---
+
 ## Privacy Controls
 
 By default, `exportPrivateReflections` is **`false`**:

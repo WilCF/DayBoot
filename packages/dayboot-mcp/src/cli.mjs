@@ -16,7 +16,6 @@ import {
   inspectDoctor
 } from "./bridge.mjs";
 import { runReconcile } from "./reconcile.mjs";
-import { taskHistory } from "./history.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const serverScript = path.resolve(__dirname, "server.mjs");
@@ -57,7 +56,6 @@ Usage:
   dayboot park "<text>" [--provider "..."] [--uri "..."]
   dayboot done "<task title>" [--task-id "..."] [--note "..."] [--provider "..."]
   dayboot shutdown [--stopped "..."] [--next "..."] [--win "..."]
-  dayboot history ["<task>"] [--days 7] [--from YYYY-MM-DD] [--to YYYY-MM-DD]
   dayboot reconcile [--apply] [--notify] [--now <ISO time>]   (dry run unless --apply)
   dayboot doctor
 `);
@@ -71,13 +69,6 @@ Usage:
       } else {
         process.stdout.write(readTodayMarkdown(dataDir));
       }
-      return;
-    }
-
-    if (cmd === "history") {
-      console.log(JSON.stringify(taskHistory(dataDir, {
-        task: positional.join(" "), from: flags.from, to: flags.to, days: flags.days
-      }), null, 2));
       return;
     }
 

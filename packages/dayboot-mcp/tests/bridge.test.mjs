@@ -86,8 +86,9 @@ test("MCP stdio server handles initialize, resources, tools, and unsafe URI reje
   fs.writeFileSync(path.join(dir, "export", "today.json"), JSON.stringify({ dayKey: "2027-01-01", capacity: "low", topPriority: "Ship auth fix" }));
   fs.writeFileSync(path.join(dir, "export", "TODAY.md"), "# DayBoot\n\nCapacity: low\n");
 
+  let child;
   try {
-    const child = spawn("node", [SERVER], { env: { ...process.env, DAYBOOT_DIR: dir }, stdio: ["pipe", "pipe", "pipe"] });
+    child = spawn("node", [SERVER], { env: { ...process.env, DAYBOOT_DIR: dir }, stdio: ["pipe", "pipe", "pipe"] });
     const responses = new Map();
     let buf = "";
 
@@ -143,8 +144,8 @@ test("MCP stdio server handles initialize, resources, tools, and unsafe URI reje
     });
     assert.equal(bad.result.isError, true);
 
-    child.kill();
   } finally {
+    child?.kill();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

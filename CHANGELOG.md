@@ -2,6 +2,12 @@
 
 All notable changes to DayBoot are documented here.
 
+## [Unreleased]
+
+### Added
+- `dayboot reconcile`: compares calendar, Reminders and agent-task snapshots with today's plan, queues what is missing and flags Top Priority time clashes. Dry run unless `--apply`.
+- macOS: optional read-only export of due reminders from one chosen list.
+
 ## [1.1.0] — 2027-01-01
 
 ### Added

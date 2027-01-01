@@ -15,7 +15,6 @@ import {
   readTodayMarkdown,
   queryTaskHistory
 } from "./bridge.mjs";
-import { taskHistory } from "./history.mjs";
 
 const PROTOCOL_VERSION = "2024-11-05";
 const SERVER_INFO = { name: "dayboot-mcp", version: "1.0.0" };
@@ -29,19 +28,6 @@ const TOOLS = [
       type: "object",
       properties: {
         format: { type: "string", enum: ["json", "markdown"], default: "json" }
-      }
-    }
-  },
-  {
-    name: "get_task_history",
-    description: "Read-only track record across past days: how often a task was planned and checked off. Use for questions like 'how often did I meditate last week?'. Set from/to for a calendar week; otherwise it covers the last `days` days. Days without a plan are unknown, not missed.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        task: { type: "string", maxLength: 240, description: "Words in the task title. Omit for all tasks." },
-        from: { type: "string", description: "First day, YYYY-MM-DD." },
-        to: { type: "string", description: "Last day, YYYY-MM-DD. Defaults to the latest recorded day." },
-        days: { type: "integer", minimum: 1, maximum: 3660, default: 7 }
       }
     }
   },
@@ -172,10 +158,6 @@ function handleToolCall(name, args = {}) {
       ? readTodayMarkdown(DATA_DIR)
       : JSON.stringify(readTodayJson(DATA_DIR), null, 2);
     return { content: [{ type: "text", text }] };
-  }
-
-  if (name === "get_task_history") {
-    return { content: [{ type: "text", text: JSON.stringify(taskHistory(DATA_DIR, args), null, 2) }] };
   }
 
   if (name === "get_task_history") {

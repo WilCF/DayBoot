@@ -4,7 +4,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { reconcile, runReconcile, parseAgentNote, sameTask, zonedToDate, durationMinutes } from "../src/reconcile.mjs";
-import { taskHistory } from "../src/history.mjs";
 
 process.env.TZ = "America/Chicago";
 const DAY = "2027-01-01";
@@ -88,21 +87,6 @@ test("apply queues each item once, even after DayBoot has dismissed it", () => {
     fs.writeFileSync(path.join(dir, "state.json"), JSON.stringify({ plans: { [DAY]: { processedEventIds: ids, tasks: [] } } }));
     const second = runReconcile(dir, { now, apply: true });
     assert.deepEqual([second.toQueue, second.alerts], [[], []]);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("history counts days per task and leaves out reflections", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dayboot-history-"));
-  try {
-    const plan = (done) => ({ mantra: "private words", tasks: [{ title: "meditate", isCompleted: done }, { title: "Walk", isCompleted: true }] });
-    fs.writeFileSync(path.join(dir, "state.json"), JSON.stringify({ plans: { "2026-12-20": plan(true), "2026-12-30": plan(true), "2026-12-31": plan(false), [DAY]: plan(true) } }));
-    const h = taskHistory(dir, { task: "Meditate" });
-    assert.deepEqual([h.daysWithPlan, h.daysCompleted], [3, 2]);
-    assert.equal(taskHistory(dir).tasks.length, 2);
-    assert.ok(!JSON.stringify(h).includes("private"));
-    assert.throws(() => taskHistory(dir, { from: "last week" }));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
