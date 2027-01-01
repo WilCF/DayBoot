@@ -29,9 +29,12 @@ After unlocking, DayBoot stays available as a quiet companion with **2-minute wa
 | Platform | Implementation | How It Launches Daily |
 | --- | --- | --- |
 | **macOS 14+** | Native SwiftUI/AppKit (`apps/macos/`) — ~2.7 MB binary, multi-display `.screenSaver` blocker + menu bar companion | LaunchAgent on login + wake-from-sleep / reset-hour rollover (`4:00 AM` default) |
+| **Windows 10/11** | `dayboot serve` Hub + Edge/Chrome App/Kiosk launcher (`apps/windows/`) | `install-startup.ps1` Scheduled Task at logon |
+| **Linux (X11/Wayland)** | `dayboot serve` Hub + Chromium/Chrome App/Kiosk launcher (`apps/linux/`) | `install-linux.sh` XDG autostart + CLI/MCP shims |
+| **Raspberry Pi** | Hardened `systemd` Hub service + optional desk touchscreen kiosk (`apps/pi/`) | `install-pi.sh` (`--kiosk` optional) over LAN / Tailscale |
 | **iPhone / iPad** | Zero-dependency offline PWA (`apps/mobile/`) | Install via Safari → Add to Home Screen + Apple Shortcuts Automation + optional Guided Access ([Mobile Setup Guide](docs/MOBILE_SETUP.md)) |
 | **Android** | Zero-dependency offline PWA (`apps/mobile/`) | Install via Chrome → Install app + Modes & Routines / Tasker + optional App Pinning ([Mobile Setup Guide](docs/MOBILE_SETUP.md)) |
-| **Windows / Linux / Web** | Same zero-dependency PWA (`apps/mobile/`) | Open hosted GitHub Pages URL or serve locally |
+| **Mixed Setups** | Any combination via self-hosted `dayboot serve` Hub, Syncthing/iCloud/Drive mirror folder, or JSON backup | See **[docs/PLATFORMS.md](docs/PLATFORMS.md)** |
 
 > **Live Web / Mobile App (GitHub Pages):** `https://wilcf.github.io/DayBoot/` *(deploys automatically via `.github/workflows/pages.yml`)*
 
@@ -90,9 +93,12 @@ flowchart LR
 DayBoot/
 ├── apps/
 │   ├── macos/          # Native SwiftUI/AppKit kiosk blocker + menu bar companion
-│   └── mobile/         # Zero-dependency offline-first PWA (iPhone, Android, Web)
+│   ├── windows/        # PowerShell App/Kiosk launcher + Scheduled Task logon installer
+│   ├── linux/          # X11/Wayland App/Kiosk launcher + XDG autostart + CLI shims
+│   ├── pi/             # Hardened systemd Hub unit + Pi desk touchscreen kiosk installer
+│   └── mobile/         # Zero-dependency offline-first PWA (iPhone, Android, Web, Hub UI)
 ├── packages/
-│   └── dayboot-mcp/    # Zero-dependency local stdio MCP server + CLI bridge
+│   └── dayboot-mcp/    # Zero-dependency MCP server, CLI, standalone sync engine & LAN Hub
 ├── skills/
 │   └── dayboot-sync/   # Portable SKILL.md for Claude Code/Duet, HyperAgent, Antigravity, etc.
 ├── design/             # Single-source tokens (JSON, CSS, SCSS) + WCAG AA matrix
@@ -150,8 +156,9 @@ node --test packages/dayboot-mcp/tests/*.test.mjs
 
 - [Specification](docs/specs/2026-12-30-dayboot-cross-platform.md)
 - [System Design](docs/architecture/SYSTEM_DESIGN.md)
-- [ADRs](docs/adr/) — [0001 Dual-Surface Architecture](docs/adr/0001-dual-surface-macos-plus-pwa.md) · [0002 Clean-Room Unlicense Content](docs/adr/0002-clean-room-public-domain-content.md) · [0003 Shared Local-First Schema](docs/adr/0003-local-first-shared-state-schema.md) · [0004 Zero-Dependency Mobile PWA](docs/adr/0004-zero-dependency-mobile-pwa.md)
+- [ADRs](docs/adr/) — [0001 Dual-Surface Architecture](docs/adr/0001-dual-surface-macos-plus-pwa.md) · [0002 Clean-Room Unlicense Content](docs/adr/0002-clean-room-public-domain-content.md) · [0003 Shared Local-First Schema](docs/adr/0003-local-first-shared-state-schema.md) · [0004 Zero-Dependency Mobile PWA](docs/adr/0004-zero-dependency-mobile-pwa.md) · [0005 Cross-Platform Hub & Launchers](docs/adr/0005-cross-platform-hub-and-desktop-launchers.md)
 - [Design System & Contrast Matrix](docs/DESIGN_SYSTEM.md)
+- [Cross-Platform Guide (Windows / Linux / Pi / Mixed Setups)](docs/PLATFORMS.md)
 - [AI Agent Integration Guide (MCP / CLI / Skill)](docs/AGENT_INTEGRATION.md)
 - [Mobile Setup Guide (iOS & Android)](docs/MOBILE_SETUP.md)
 - [Pre-mortem](docs/PRE_MORTEM.md) · [Design, A11y, Security & Verification Reviews](docs/REVIEWS.md) · [CI Pipeline Record](docs/CI_PIPELINE.md)

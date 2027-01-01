@@ -4,7 +4,6 @@
  */
 
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
   resolveDataDir,
@@ -16,6 +15,9 @@ import {
   inspectDoctor
 } from "./bridge.mjs";
 import { runReconcile } from "./reconcile.mjs";
+import { sendNotification, detectNotifier } from "./notify.mjs";
+import { ingestInboxInNode } from "./state-engine.mjs";
+import { createHubServer } from "./serve.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const serverScript = path.resolve(__dirname, "server.mjs");
@@ -51,6 +53,8 @@ function main() {
 
 Usage:
   dayboot today [--json | --md]
+  dayboot sync                                         (ingest inbox + refresh TODAY.md/today.json)
+  dayboot serve [--host 127.0.0.1] [--port 41777] [--token <secret>]
   dayboot history [query] [--days 7] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--completed] [--json]
   dayboot propose "<title>" [--step "..."] [--done "..."] [--mins 15] [--provider "..."] [--kind task|email|agent|repo] [--id "..."] [--uri "..."] [--hint "..."]
   dayboot park "<text>" [--provider "..."] [--uri "..."]
@@ -72,17 +76,31 @@ Usage:
       return;
     }
 
+    if (cmd === "sync") {
+      const report = ingestInboxInNode(dataDir);
+      console.log(JSON.stringify({ ok: true, dataDir, ...report }, null, 2));
+      return;
+    }
+
+    if (cmd === "serve") {
+      const host = typeof flags.host === "string" ? flags.host : (process.env.DAYBOOT_HOST || "127.0.0.1");
+      const port = Number(flags.port !== undefined ? flags.port : (process.env.DAYBOOT_PORT || 41777));
+      const token = typeof flags.token === "string" ? flags.token : (process.env.DAYBOOT_TOKEN || "");
+      const allowUnauthenticatedLan = flags["allow-unauthenticated-lan"] === true;
+      const server = createHubServer({ dataDir, host, token, allowUnauthenticatedLan });
+      server.listen(port, host, () => {
+        console.log(`DayBoot Hub running on http://${host}:${port} (data: ${dataDir})`);
+      });
+      return;
+    }
+
     if (cmd === "reconcile") {
       const now = flags.now ? new Date(flags.now) : new Date();
       if (Number.isNaN(now.getTime())) throw new Error("--now must be an ISO time.");
       const result = runReconcile(dataDir, { now, apply: flags.apply === true });
       console.log(JSON.stringify(result, null, 2));
       if (flags.notify === true && flags.apply === true && result.alerts.length) {
-        // Text goes in as an argument, never as script source.
-        execFileSync("/usr/bin/osascript", [
-          "-e", "on run argv", "-e", "display notification (item 1 of argv) with title \"DayBoot sync\"", "-e", "end run",
-          "--", result.alerts.join("\n")
-        ]);
+        sendNotification("DayBoot sync", result.alerts.join("\n"));
       }
       return;
     }
@@ -178,12 +196,16 @@ Usage:
     if (cmd === "doctor") {
       const info = inspectDoctor(dataDir);
       console.log(JSON.stringify({
+        platform: process.platform,
+        arch: process.arch,
+        nodeVersion: process.version,
+        notifier: detectNotifier(),
         ...info,
         mcpConfigSnippet: {
           mcpServers: {
             dayboot: {
               command: "node",
-              args: [serverScript],
+              args: [serverScript.replace(/\\/g, "/")],
               env: { DAYBOOT_DIR: dataDir }
             }
           }

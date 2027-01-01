@@ -1,0 +1,19 @@
+[Unit]
+Description=DayBoot Local-First Hub (PWA + Sync API)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+EnvironmentFile=@ENV_FILE@
+ExecStart=@NODE_BIN@ @REPO_ROOT@/packages/dayboot-mcp/src/serve.mjs --host 0.0.0.0 --port 41777
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=@DATA_DIR@
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

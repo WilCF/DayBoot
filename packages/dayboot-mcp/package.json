@@ -1,7 +1,7 @@
 {
   "name": "dayboot-mcp",
-  "version": "1.0.0",
-  "description": "Zero-dependency local stdio MCP server and CLI bridge for DayBoot.",
+  "version": "1.2.0",
+  "description": "Zero-dependency cross-platform MCP server, CLI, standalone sync engine, and LAN Hub for DayBoot (macOS, Windows, Linux, Raspberry Pi).",
   "license": "Unlicense",
   "type": "module",
   "engines": {
@@ -9,10 +9,12 @@
   },
   "bin": {
     "dayboot": "./src/cli.mjs",
-    "dayboot-mcp": "./src/server.mjs"
+    "dayboot-mcp": "./src/server.mjs",
+    "dayboot-hub": "./src/serve.mjs"
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "start": "node src/server.mjs"
+    "start": "node src/server.mjs",
+    "serve": "node src/serve.mjs"
   }
 }

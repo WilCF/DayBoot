@@ -1,5 +1,5 @@
 // DayBoot Service Worker — offline-first, versioned cache cleanup.
-const CACHE_NAME = "dayboot-pwa-v1.1.0";
+const CACHE_NAME = "dayboot-pwa-v1.2.0";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -33,6 +33,8 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // Never cache live Hub API responses
+  if (url.pathname.startsWith("/api/")) return;
 
   // Network-first for HTML navigations so deploys propagate immediately.
   if (req.mode === "navigate" || req.headers.get("accept")?.includes("text/html")) {

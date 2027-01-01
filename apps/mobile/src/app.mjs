@@ -32,6 +32,7 @@ import {
 } from "./core.mjs";
 
 const STORAGE_KEY = "dayboot.state.v1";
+const HUB_CFG_KEY = "dayboot.hub.v1";
 const STAGE_ORDER = ["ritual", "setup", "dump", "edit", "prioritize", "timebox", "selfcare", "closing"];
 const TIER_SLOTS = [
   { tier: "top_priority", slot: 0, label: "top priority" },
@@ -1235,6 +1236,50 @@ function renderWrapTab() {
         render();
       }
     }),
+    el("h3", { class: "stage-title", style: "margin-top:14px", text: "DayBoot Hub Sync (Optional — Windows / Linux / Pi / LAN)" }),
+    el("p", { class: "meta-note", text: "Connect to a self-hosted `dayboot serve` Hub (e.g. Raspberry Pi or home PC) to sync Mac, Windows, Linux, iPhone, and Android seamlessly." }),
+    el("div", { style: "display:flex;flex-direction:column;gap:6px;margin-top:6px" }, [
+      hubUrlInput,
+      hubTokenInput,
+      el("div", { class: "chip-wrap" }, [
+        el("button", {
+          type: "button",
+          class: "btn btn-dark btn-compact",
+          text: "Test Hub",
+          onclick: async () => {
+            hubConfig.url = hubUrlInput.value.trim().replace(/\/+$/, "");
+            hubConfig.token = hubTokenInput.value.trim();
+            saveHubConfig(hubConfig);
+            statusMessage = await testHubConnection();
+            render();
+          }
+        }),
+        el("button", {
+          type: "button",
+          class: "btn btn-soft btn-compact",
+          text: "Pull from Hub",
+          onclick: async () => {
+            hubConfig.url = hubUrlInput.value.trim().replace(/\/+$/, "");
+            hubConfig.token = hubTokenInput.value.trim();
+            saveHubConfig(hubConfig);
+            statusMessage = await pullFromHub();
+            render();
+          }
+        }),
+        el("button", {
+          type: "button",
+          class: "btn btn-soft btn-compact",
+          text: "Push to Hub",
+          onclick: async () => {
+            hubConfig.url = hubUrlInput.value.trim().replace(/\/+$/, "");
+            hubConfig.token = hubTokenInput.value.trim();
+            saveHubConfig(hubConfig);
+            statusMessage = await pushToHub();
+            render();
+          }
+        })
+      ])
+    ]),
     statusMessage ? el("p", { class: "meta-note", style: "margin-top:8px", text: statusMessage }) : null
   ]);
 }
@@ -1289,11 +1334,91 @@ function renderMobileSetupTab() {
   ]);
 }
 
+function loadHubConfig() {
+  try {
+    const raw = localStorage.getItem(HUB_CFG_KEY);
+    if (raw) {
+      const cfg = JSON.parse(raw);
+      return { url: String(cfg.url || "").replace(/\/+$/, ""), token: String(cfg.token || "") };
+    }
+  } catch { /* ignore */ }
+  // Auto-detect when served directly by dayboot-hub (localhost, Pi LAN, or Tailscale)
+  if (location.protocol.startsWith("http") && !location.hostname.endsWith("github.io")) {
+    return { url: location.origin, token: "" };
+  }
+  return { url: "", token: "" };
+}
+
+function saveHubConfig(cfg) {
+  try {
+    localStorage.setItem(HUB_CFG_KEY, JSON.stringify({
+      url: String(cfg.url || "").trim().replace(/\/+$/, ""),
+      token: String(cfg.token || "").trim()
+    }));
+  } catch { /* ignore */ }
+}
+
+const hubConfig = loadHubConfig();
+
+function hubHeaders() {
+  const h = { "Content-Type": "application/json" };
+  if (hubConfig.token) h.Authorization = `Bearer ${hubConfig.token}`;
+  return h;
+}
+
+async function testHubConnection() {
+  if (!hubConfig.url) return "Enter a Hub URL first.";
+  try {
+    const res = await fetch(`${hubConfig.url}/api/health`);
+    if (!res.ok) return `Hub returned HTTP ${res.status}.`;
+    const info = await res.json();
+    return `Connected (${info.platform}/${info.arch}, day ${info.dayKey}${info.authRequired ? ", token enabled" : ""}).`;
+  } catch (err) {
+    return `Could not reach Hub: ${err.message}`;
+  }
+}
+
+async function pullFromHub() {
+  if (!hubConfig.url) return "Enter a Hub URL first.";
+  try {
+    const res = await fetch(`${hubConfig.url}/api/state`, { headers: hubHeaders() });
+    if (res.status === 401) return "Unauthorized — check your Hub Bearer token.";
+    if (!res.ok) return `Pull failed (HTTP ${res.status}).`;
+    const text = await res.text();
+    const checked = validateImportedState(text);
+    if (!checked.ok) return `Rejected invalid Hub state: ${checked.error}`;
+    Object.assign(state, checked.state);
+    ensureToday();
+    saveState();
+    return "Pulled latest plan from Hub.";
+  } catch (err) {
+    return `Pull error: ${err.message}`;
+  }
+}
+
+async function pushToHub() {
+  if (!hubConfig.url) return "Enter a Hub URL first.";
+  try {
+    const res = await fetch(`${hubConfig.url}/api/state`, {
+      method: "POST",
+      headers: hubHeaders(),
+      body: JSON.stringify(state)
+    });
+    if (res.status === 401) return "Unauthorized — check your Hub Bearer token.";
+    if (!res.ok) return `Push failed (HTTP ${res.status}).`;
+    return "Pushed current plan to Hub.";
+  } catch (err) {
+    return `Push error: ${err.message}`;
+  }
+}
+
 function renderSettingsTab() {
   const bytes = estimateStorageBytes(state);
   const kb = (bytes / 1024).toFixed(1);
   const habitInput = el("input", { id: "new-habit-input", type: "text", placeholder: "Add pinned daily habit…" });
   const dopaInput = el("input", { id: "new-dopa-input", type: "text", placeholder: "Add Dopamenu item…" });
+  const hubUrlInput = el("input", { id: "hub-url-input", type: "text", value: hubConfig.url, placeholder: "http://dayboot.local:41777 or http://127.0.0.1:41777" });
+  const hubTokenInput = el("input", { id: "hub-token-input", type: "password", value: hubConfig.token, placeholder: "Optional Bearer token (DAYBOOT_TOKEN)" });
   const fileInput = el("input", {
     type: "file",
     accept: "application/json,.json",
@@ -1441,6 +1566,50 @@ function renderSettingsTab() {
         onchange: (e) => { state.settings.exportPrivateReflections = e.target.checked; saveState(); render(); }
       }),
       el("span", { text: "Include private reflections (mantra, self care, win) in TODAY.md / today.json" })
+    ]),
+    el("h3", { class: "stage-title", style: "margin-top:14px", text: "DayBoot Hub Sync (Optional — Windows / Linux / Pi / LAN)" }),
+    el("p", { class: "meta-note", text: "Connect to a self-hosted `dayboot serve` Hub (e.g. Raspberry Pi or home PC) to sync Mac, Windows, Linux, iPhone, and Android seamlessly." }),
+    el("div", { style: "display:flex;flex-direction:column;gap:6px;margin-top:6px" }, [
+      hubUrlInput,
+      hubTokenInput,
+      el("div", { class: "chip-wrap" }, [
+        el("button", {
+          type: "button",
+          class: "btn btn-dark btn-compact",
+          text: "Test Hub",
+          onclick: async () => {
+            hubConfig.url = hubUrlInput.value.trim().replace(/\/+$/, "");
+            hubConfig.token = hubTokenInput.value.trim();
+            saveHubConfig(hubConfig);
+            statusMessage = await testHubConnection();
+            render();
+          }
+        }),
+        el("button", {
+          type: "button",
+          class: "btn btn-soft btn-compact",
+          text: "Pull from Hub",
+          onclick: async () => {
+            hubConfig.url = hubUrlInput.value.trim().replace(/\/+$/, "");
+            hubConfig.token = hubTokenInput.value.trim();
+            saveHubConfig(hubConfig);
+            statusMessage = await pullFromHub();
+            render();
+          }
+        }),
+        el("button", {
+          type: "button",
+          class: "btn btn-soft btn-compact",
+          text: "Push to Hub",
+          onclick: async () => {
+            hubConfig.url = hubUrlInput.value.trim().replace(/\/+$/, "");
+            hubConfig.token = hubTokenInput.value.trim();
+            saveHubConfig(hubConfig);
+            statusMessage = await pushToHub();
+            render();
+          }
+        })
+      ])
     ]),
     statusMessage ? el("p", { class: "meta-note", style: "margin-top:8px", text: statusMessage }) : null
   ]);

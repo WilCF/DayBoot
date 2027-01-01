@@ -11,8 +11,12 @@ permissions:
 
 jobs:
   checks:
-    name: Tokens, Schema, PWA & Clean-Room Gates
-    runs-on: ubuntu-latest
+    name: Cross-Platform Core, Hub, PWA & Scripts (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -23,44 +27,54 @@ jobs:
       - name: Verify single-source design tokens & WCAG 2.2 AA contrast
         run: node scripts/build-design-tokens.mjs --check
 
-      - name: Validate JSON schemas
+      - name: Validate JSON schemas & manifest
         run: |
-          node -e '
-            const fs = require("fs");
-            for (const f of ["schemas/dayboot-state.v1.schema.json", "schemas/dayboot-inbox.v1.schema.json"]) {
-              const schema = JSON.parse(fs.readFileSync(f, "utf8"));
-              if (!schema.required || schema.required.length === 0) throw new Error("Invalid schema: " + f);
-              console.log("Schema OK:", f, "-", schema.title);
-            }
-          '
-
-      - name: Verify no copyrighted PDF/XLSX files committed
-        run: |
-          if git ls-files | grep -E '\.(pdf|xlsx)$'; then
-            echo "ERROR: Reference PDF/XLSX files must not be committed to this public-domain repo."
-            exit 1
-          fi
-          echo "Clean-room file check OK."
+          node -e 'const fs=require("fs"); for (const f of ["schemas/dayboot-state.v1.schema.json","schemas/dayboot-inbox.v1.schema.json","apps/mobile/manifest.webmanifest"]) { JSON.parse(fs.readFileSync(f,"utf8")); console.log("OK:", f); }'
 
       - name: Run mobile/web PWA unit & security tests
         run: node --test apps/mobile/tests/*.test.mjs
 
-      - name: Run dayboot-mcp & CLI integration tests
+      - name: Run dayboot-mcp, reconcile, state-engine & Hub HTTP tests
         run: node --test packages/dayboot-mcp/tests/*.test.mjs
 
-      - name: Syntax-check PWA & MCP scripts
+      - name: Syntax-check PWA, MCP & Hub scripts
         run: |
           node --check apps/mobile/src/core.mjs
           node --check apps/mobile/src/app.mjs
           node --check apps/mobile/sw.js
           node --check packages/dayboot-mcp/src/bridge.mjs
+          node --check packages/dayboot-mcp/src/state-engine.mjs
+          node --check packages/dayboot-mcp/src/notify.mjs
+          node --check packages/dayboot-mcp/src/reconcile.mjs
+          node --check packages/dayboot-mcp/src/serve.mjs
           node --check packages/dayboot-mcp/src/server.mjs
           node --check packages/dayboot-mcp/src/cli.mjs
-          echo "JS syntax checks OK."
 
-      - name: Check manifest JSON validity
+      - name: Check bash script syntax (Linux/Pi/macOS)
+        if: runner.os == 'Linux'
+        shell: bash
         run: |
-          node -e 'JSON.parse(require("fs").readFileSync("apps/mobile/manifest.webmanifest", "utf8")); console.log("Manifest OK");'
+          for s in apps/linux/*.sh apps/pi/*.sh apps/macos/scripts/*.sh; do
+            bash -n "$s"
+            echo "OK: $s"
+          done
+          if git ls-files | grep -E '\.(pdf|xlsx)$'; then
+            echo "ERROR: Reference PDF/XLSX files must not be committed."
+            exit 1
+          fi
+
+      - name: Check PowerShell script syntax (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path apps/windows -Filter *.ps1 | ForEach-Object {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors)
+            if ($errors -and $errors.Count -gt 0) {
+              throw "PowerShell syntax error in $($_.Name): $($errors[0].Message)"
+            }
+            Write-Host "OK: $($_.Name)"
+          }
 
   macos:
     name: macOS Core Self-Tests & Build

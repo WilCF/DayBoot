@@ -66,7 +66,7 @@ export function sameTask(a, b) {
 
 /** Parse Duet's note. Wrapped lines are rejoined; each item ends in "(id ...)". */
 export function parseAgentNote(body) {
-  const text = String(body || "");
+  const text = String(body || "").replace(/\r\n/g, "\n");
   const updated = /Updated:\s*(\d{4}-\d{2}-\d{2})/.exec(text)?.[1];
   const tasks = [];
   const skipped = [];

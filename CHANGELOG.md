@@ -8,6 +8,18 @@ All notable changes to DayBoot are documented here.
 - `dayboot reconcile`: compares calendar, Reminders and agent-task snapshots with today's plan, queues what is missing and flags Top Priority time clashes. Dry run unless `--apply`.
 - macOS: optional read-only export of due reminders from one chosen list.
 
+## [1.2.0] — 2027-01-01
+
+### Added
+- **Full Windows, Linux, Raspberry Pi & mixed-device compatibility**:
+  - `packages/dayboot-mcp/src/serve.mjs` (`dayboot serve` / `dayboot-hub`) — zero-dependency LAN/Tailscale/localhost Hub serving `apps/mobile/` with fail-closed Bearer auth on non-loopback binds, constant-time token comparison, and strict static path-traversal protection.
+  - `packages/dayboot-mcp/src/state-engine.mjs` (`dayboot sync`) — standalone Node `state.json` engine with atomic `TODAY.md`/`today.json` exports, `syncFolderPath` mirroring, inbox validation/dedup/quarantine, and opt-in private reflections.
+  - `packages/dayboot-mcp/src/notify.mjs` — safe argument/env-passed notifications for macOS (`osascript`), Linux/Pi (`notify-send`, headless-safe), and Windows (PowerShell WinRT toast).
+  - Native OS launchers & installers: `apps/windows/` (PowerShell App/Kiosk + Scheduled Task), `apps/linux/` (XDG `.desktop` + autostart + CLI/MCP shims), and `apps/pi/` (hardened `systemd` Hub service + touchscreen desk kiosk).
+  - Optional **DayBoot Hub Sync** panel inside the PWA (`apps/mobile/`, `sw.js` `v1.2.0` bypassing `/api/*` cache).
+  - Expanded CI matrix across **`ubuntu-latest`**, **`windows-latest`** (incl. PowerShell parser check), and **`macos-15`**.
+  - Added `docs/PLATFORMS.md` and `docs/adr/0005-cross-platform-hub-and-desktop-launchers.md`.
+
 ## [1.1.0] — 2027-01-01
 
 ### Added

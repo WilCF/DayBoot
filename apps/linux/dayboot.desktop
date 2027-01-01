@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=DayBoot
+Comment=Calm, local-first ADHD morning planning gate
+Exec=@EXEC_PATH@
+Terminal=false
+Categories=Utility;Office;Calendar;
+StartupNotify=false
+X-GNOME-Autostart-enabled=true
