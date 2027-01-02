@@ -69,6 +69,55 @@ To remove auto-launch later:
 ./apps/macos/scripts/uninstall-launch-agent.sh
 ```
 
+### Windows 10/11 (PowerShell)
+Requires Node.js 22+ (zero npm dependencies). Uses Edge or Chrome in app/kiosk mode backed by the local `dayboot serve` Hub.
+
+```powershell
+git clone https://github.com/WilCF/DayBoot.git
+cd DayBoot
+
+powershell -ExecutionPolicy Bypass -File .\apps\windows\start-dayboot.ps1
+```
+
+Launch full-screen kiosk mode (optional):
+```powershell
+powershell -ExecutionPolicy Bypass -File .\apps\windows\start-dayboot.ps1 -Kiosk
+```
+
+Auto-start every day at logon (registers the `DayBootMorningGate` Scheduled Task; add `-Kiosk` or `-HubUrl https://your-hub:41777` if desired):
+```powershell
+powershell -ExecutionPolicy Bypass -File .\apps\windows\install-startup.ps1
+```
+
+Remove the logon task later:
+```powershell
+powershell -ExecutionPolicy Bypass -File .\apps\windows\uninstall-startup.ps1
+```
+
+> **Windows state:** `%APPDATA%\DayBoot\state.json` (override with `DAYBOOT_DIR` or `-DataDir`).
+
+### Linux (X11 / Wayland)
+Requires Node.js 22+ and `curl` (optional: Chromium, Chrome, Brave, or Edge; falls back to `xdg-open`).
+
+```bash
+git clone https://github.com/WilCF/DayBoot.git
+cd DayBoot
+
+./apps/linux/dayboot-launch.sh
+```
+
+Install `~/.local/bin/dayboot`, `~/.local/bin/dayboot-mcp`, the desktop launcher, and XDG autostart (add `--kiosk`, `--hub https://your-hub:41777`, or `--no-autostart` as needed):
+```bash
+./apps/linux/install-linux.sh
+```
+
+Remove launchers and CLI shims later:
+```bash
+./apps/linux/uninstall-linux.sh
+```
+
+> **Linux state:** `~/.local/share/dayboot/state.json` (honors `XDG_DATA_HOME` and `DAYBOOT_DIR`). For Raspberry Pi `systemd` setup and mixed-device syncing, see **[docs/PLATFORMS.md](docs/PLATFORMS.md)**.
+
 ### iPhone, Android & Desktop Web
 Open **`https://wilcf.github.io/DayBoot/`** and follow **[docs/MOBILE_SETUP.md](docs/MOBILE_SETUP.md)** — or run locally with zero install:
 ```bash
