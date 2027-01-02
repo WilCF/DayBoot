@@ -116,7 +116,50 @@ Remove launchers and CLI shims later:
 ./apps/linux/uninstall-linux.sh
 ```
 
-> **Linux state:** `~/.local/share/dayboot/state.json` (honors `XDG_DATA_HOME` and `DAYBOOT_DIR`). For Raspberry Pi `systemd` setup and mixed-device syncing, see **[docs/PLATFORMS.md](docs/PLATFORMS.md)**.
+> **Linux state:** `~/.local/share/dayboot/state.json` (honors `XDG_DATA_HOME` and `DAYBOOT_DIR`).
+
+### Raspberry Pi (`systemd` Hub + Optional Desk Kiosk)
+Requires Node.js 20+ (Node 22 recommended; Pi Zero 2 W, Pi 3, Pi 4, or Pi 5). Installs a hardened `dayboot-hub.service` (`NoNewPrivileges`, `ProtectSystem=strict`, `ReadWritePaths`, `PrivateTmp`), generates a `chmod 600` Bearer token in `~/.config/dayboot/hub.env`, and listens on port `41777`.
+
+```bash
+git clone https://github.com/WilCF/DayBoot.git
+cd DayBoot
+
+./apps/pi/install-pi.sh
+```
+
+Add a dedicated Chromium touchscreen kiosk on boot (install `chromium` first if needed):
+```bash
+./apps/pi/install-pi.sh --kiosk
+```
+
+Read your generated Bearer token locally on the Pi:
+```bash
+grep DAYBOOT_TOKEN ~/.config/dayboot/hub.env
+```
+
+Remove the service and kiosk autostart later:
+```bash
+./apps/pi/uninstall-pi.sh
+```
+
+### Mixed-Device Syncing (Any Combination)
+Every surface shares `dayboot-state.v1` and `dayboot-inbox.v1`, so you can mix macOS, Windows, Linux, Raspberry Pi, iPhone, and Android using whichever topology fits:
+
+1. **Always-On Hub (Recommended for LAN / Tailscale)**
+   Run `./apps/pi/install-pi.sh` on a Pi (or run the Hub manually on any Mac, Windows, or Linux host — avoid exposing port `41777` to the public internet; prefer LAN or Tailscale):
+   ```bash
+   node packages/dayboot-mcp/src/cli.mjs serve --host 0.0.0.0 --port 41777 --token YOUR_SECRET
+   ```
+   - **Phones / web / desktops:** Open **DayBoot → Settings → DayBoot Hub Sync**, enter your Hub URL (e.g. `http://YOUR-PI.local:41777` or your Tailscale URL) and Bearer token, then click **Test Hub**, **Pull from Hub**, or **Push to Hub**.
+   - **Windows / Linux launchers:** Pass `-HubUrl http://YOUR-PI.local:41777` to `install-startup.ps1` or `--hub http://YOUR-PI.local:41777` to `install-linux.sh`.
+   - **Agents on any machine:** `POST /api/inbox` with `Authorization: Bearer YOUR_SECRET` and a JSON body like `{"op":"propose_task","title":"Review PR #42","provider":"github"}`.
+2. **Zero-Hub Folder Sync (Syncthing, iCloud Drive, Dropbox, or Google Drive)**
+   Point DayBoot (macOS Settings or `settings.syncFolderPath` in `state.json`) at a shared folder. Saves atomically mirror `TODAY.md` and `today.json` and read `inbox/`. On headless machines, run `dayboot sync` (or `node packages/dayboot-mcp/src/cli.mjs sync`) via cron or Task Scheduler.
+3. **Manual Cross-Device Backup**
+   Use **Settings → Export / Import Backup JSON** to move `dayboot-state.json` between any two devices (strictly validated against `schemas/dayboot-state.v1.schema.json`).
+
+> See **[docs/PLATFORMS.md](docs/PLATFORMS.md)** for the full platform matrix and security notes.
 
 ### iPhone, Android & Desktop Web
 Open **`https://wilcf.github.io/DayBoot/`** and follow **[docs/MOBILE_SETUP.md](docs/MOBILE_SETUP.md)** — or run locally with zero install:
